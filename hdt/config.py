@@ -1,0 +1,66 @@
+import copy
+import json
+from pathlib import Path
+
+import yaml
+
+DEFAULTS = {
+    "paths": {"runs": "runs"},
+    "system": {"formula": "Li3InCl6", "structure": None, "mobile": "Li", "anion": "Cl"},
+    "calculator": {"type": "mace", "model": "medium-mpa-0", "device": "cuda",
+                   "default_dtype": "float32", "enable_cueq": False},
+    "relax": {"fmax": 0.01, "steps": 2000, "dtype": "float64"},
+    "elastic": {"strain": 0.005},
+    "gsfe": {"planes": [[0, 0, 1], [1, 0, 0], [0, 1, 0], [1, 1, 0], [1, -1, 0]],
+             "grid": 6, "min_thickness": 16.0, "fmax": 0.02, "steps": 300},
+    "dislocation": {"burgers": "auto", "cross_section": 40.0, "min_line_length": 10.0,
+                    "core_offset": [0.013, 0.021], "image_sum": 6, "fmax": 0.02, "steps": 3000},
+    "md": {"temperatures": [400, 450, 500, 550, 600], "timestep_fs": 1.0, "taut_fs": 100.0,
+           "equil_ps": 10.0, "sample_every_fs": 200.0, "chunk_frames": 500,
+           "budget_hours": 20.0, "bulk_fraction": 0.2, "max_ps": 2000.0, "min_ps": 100.0},
+    "thermal_expansion": {"scales": [1.0, 1.008, 1.016, 1.024], "equil_ps": 2.0,
+                          "sample_ps": 4.0, "min_width": 12.0},
+    "analysis": {"shell_edges": [0.0, 4.0, 7.0, 10.0, 1.0e9], "lags_ps": [2.0, 5.0, 10.0, 20.0],
+                 "window_ps": 10.0, "csp_percentile": 99.9, "r_track": 8.0,
+                 "bulk_fit_ps": [5.0, 50.0], "min_samples": 200, "density_bin": 0.5},
+}
+
+
+def _merge(base, extra):
+    out = copy.deepcopy(base)
+    for k, v in (extra or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config(path="config.yaml"):
+    p = Path(path)
+    user = yaml.safe_load(p.read_text()) if p.exists() else {}
+    return _merge(DEFAULTS, user)
+
+
+def runs_dir(cfg, *parts):
+    d = Path(cfg["paths"]["runs"]).joinpath(*parts)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def save_json(obj, path):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(obj, indent=2, default=_np_default))
+
+
+def load_json(path):
+    return json.loads(Path(path).read_text())
+
+
+def _np_default(o):
+    import numpy as np
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, np.generic):
+        return o.item()
+    raise TypeError(type(o))
