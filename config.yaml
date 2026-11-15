@@ -1,0 +1,47 @@
+# Li3InCl6, screw dislocations, universal potential without fine-tuning.
+# Anything not given here falls back to hdt/config.py:DEFAULTS.
+
+paths:
+  runs: runs
+
+system:
+  formula: Li3InCl6
+  structure: null        # path to a CIF/POSCAR; null = query the Materials Project
+  mobile: Li
+  anion: Cl
+
+calculator:
+  type: mace             # mace | mace_file | sevennet
+  model: medium-mpa-0
+  device: cuda
+  default_dtype: float32 # MD; static steps use relax.dtype
+  enable_cueq: false     # set true if cuequivariance is installed (faster MD)
+
+relax:
+  fmax: 0.01
+  steps: 2000
+  dtype: float64
+
+gsfe:
+  planes: [[0, 0, 1], [1, 0, 0], [0, 1, 0], [1, 1, 0], [1, -1, 0]]
+  grid: 6
+  min_thickness: 16.0
+
+dislocation:
+  burgers: auto          # or e.g. [1, 0, 0] in bulk-cell indices
+  cross_section: 40.0    # Angstrom
+  min_line_length: 10.0
+
+md:
+  temperatures: [400, 450, 500, 550, 600]
+  timestep_fs: 1.0
+  equil_ps: 10.0
+  sample_every_fs: 200.0
+  budget_hours: 20.0     # MD wall time to split across all runs
+  bulk_fraction: 0.2
+  max_ps: 2000.0
+
+analysis:
+  shell_edges: [0.0, 4.0, 7.0, 10.0, 1.0e9]
+  lags_ps: [2.0, 5.0, 10.0, 20.0]
+  window_ps: 10.0

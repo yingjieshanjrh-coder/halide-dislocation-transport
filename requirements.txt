@@ -1,0 +1,9 @@
+numpy>=1.24
+scipy
+matplotlib
+pyyaml
+ase>=3.23
+pymatgen
+mp-api
+mace-torch>=0.3.10
+pytest
