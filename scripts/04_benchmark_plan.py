@@ -48,7 +48,7 @@ def worker(cfg_path, out, nsteps):
     cfg = load_config(cfg_path)
     disl, _ = cells(cfg)
     calc = get_calculator(cfg)
-    rate = benchmark_md(disl, calc, dt_fs=cfg["md"]["timestep_fs"], nsteps=nsteps)
+    rate = benchmark_md(disl, calc, dt_fs=1.0, nsteps=nsteps)
     Path(out).write_text(json.dumps({"rate": rate, "t_end": time.time()}))
 
 
@@ -109,7 +109,7 @@ def main():
             calc = None
             try:
                 calc = get_calculator(c2)
-                r = benchmark_md(disl, calc, dt_fs=md["timestep_fs"], nsteps=args.nsteps)
+                r = benchmark_md(disl, calc, dt_fs=1.0, nsteps=args.nsteps)
                 print(f"{describe(c2):40s} {r:.3e}", flush=True)
             except Exception as e:  # missing package, unsupported option, ...
                 print(f"{describe(c2):40s} failed: {type(e).__name__}: {e}", flush=True)
@@ -120,11 +120,31 @@ def main():
 
     if args.check_dt:
         calc = get_calculator(cfg)
-        for dt in sorted({md["timestep_fs"], args.check_dt}):
+        for dt in sorted({1.0, args.check_dt}):
             slope, span = nve_drift(ref, calc, dt)
             print(f"dt = {dt:g} fs: NVE drift {slope:+.3f} meV/atom/ps (span {span:.2f} meV/atom)")
         print("a drift below ~0.5 meV/atom/ps is usually acceptable for diffusion runs")
         return
+
+    # timestep: a number in the config is used as is; "auto" tries the candidate
+    # value on the reference cell and keeps it if the NVE energy drift is small
+    if isinstance(md["timestep_fs"], (int, float)):
+        dt = float(md["timestep_fs"])
+        drift = None
+    else:
+        ad = cfg["auto_dt"]
+        calc = get_calculator(cfg)
+        s1, _ = nve_drift(ref, calc, 1.0, ps=ad["ps"])
+        s2, span = nve_drift(ref, calc, ad["candidate"], ps=ad["ps"])
+        del calc
+        free_gpu()
+        # float32 forces drift a little even at 1 fs, so compare against that baseline
+        ok = abs(s2) <= max(ad["max_drift"], 2.0 * abs(s1))
+        dt = float(ad["candidate"]) if ok else 1.0
+        drift = {"candidate_fs": ad["candidate"], "drift_1fs": s1, "drift_candidate": s2,
+                 "span_meV_atom": span}
+        print(f"timestep check: drift {s1:+.3f} (1 fs) vs {s2:+.3f} ({ad['candidate']:g} fs) "
+              f"meV/atom/ps -> using {dt:g} fs", flush=True)
 
     jobs = args.jobs or md.get("jobs", 1)
     budget_h = args.budget_hours or md["budget_hours"]
@@ -142,7 +162,6 @@ def main():
             rate, jobs = rate1, 1
 
     temps = md["temperatures"]
-    dt = md["timestep_fs"]
     eq = int(md["equil_ps"] * 1000 / dt)
     nd, nb = len(disl), len(ref)
     r = md["bulk_time_ratio"]
@@ -155,7 +174,8 @@ def main():
     disl_steps = int(min(max(disl_steps, 0), cap) // rnd * rnd)
     bulk_steps = int(min(max(r * disl_steps, rnd), cap) // rnd * rnd)
 
-    plan = {"rate_atom_steps_per_s": rate, "rate_single_process": rate1, "jobs": jobs,
+    plan = {"version": 2, "timestep_fs": dt, "timestep_check": drift,
+            "rate_atom_steps_per_s": rate, "rate_single_process": rate1, "jobs": jobs,
             "natoms": {"dislocation": nd, "bulk": nb}, "budget_hours": budget_h,
             "temperatures": temps, "equil_steps": eq,
             "production_steps": {"dislocation": disl_steps, "bulk": bulk_steps},
@@ -164,6 +184,8 @@ def main():
     print(f"reference cell {nb} atoms; per temperature (upper limit, runs stop early when "
           f"converged): dislocation {plan['production_ps']['dislocation']:.0f} ps, "
           f"bulk {plan['production_ps']['bulk']:.0f} ps")
+    need = len(temps) * (md["min_ps"] * 1000 / dt) * (nd + r * nb) / (0.97 * 3600 * rate)
+    print(f"time needed for md.min_ps at every temperature: {need:.1f} h (budget {budget_h:g} h)")
     if plan["production_ps"]["dislocation"] < md["min_ps"]:
         print("warning: upper limit below md.min_ps; use --jobs, a faster model (--models), "
               "a 2 fs timestep (--check-dt 2), fewer temperatures or a smaller cross-section")

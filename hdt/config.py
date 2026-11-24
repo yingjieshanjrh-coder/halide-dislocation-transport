@@ -29,6 +29,7 @@ DEFAULTS = {
                  "bulk_fit_ps": [5.0, 50.0], "min_samples": 200, "density_bin": 0.5,
                  "neighbors": 8, "origin_stride_ps": 0.4, "neighbor_stride_ps": 2.0, "n_blocks": 4},
     "benchmark": {"models": []},
+    "auto_dt": {"candidate": 2.0, "max_drift": 0.5, "ps": 2.0},
 }
 
 
@@ -46,6 +47,17 @@ def load_config(path="config.yaml"):
     p = Path(path)
     user = yaml.safe_load(p.read_text()) if p.exists() else {}
     return _merge(DEFAULTS, user)
+
+
+def timestep(cfg):
+    """MD timestep in fs. ``md.timestep_fs: auto`` uses the value chosen by 04_benchmark_plan.py."""
+    dt = cfg["md"]["timestep_fs"]
+    if isinstance(dt, (int, float)):
+        return float(dt)
+    plan = Path(cfg["paths"]["runs"]) / "plan.json"
+    if plan.exists():
+        return float(json.loads(plan.read_text()).get("timestep_fs", 1.0))
+    return 1.0
 
 
 def runs_dir(cfg, *parts):

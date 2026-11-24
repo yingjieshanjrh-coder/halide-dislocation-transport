@@ -81,6 +81,13 @@ python scripts/run_all.py --config config.yaml
 python scripts/run_all.py --config config.yaml --cif Li3InCl6.cif
 ```
 
+On Windows the same is available as
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\diagnose.ps1   # what limits MD speed
+powershell -ExecutionPolicy Bypass -File windows\run.ps1        # full workflow, keeps the PC awake
+```
+
 Single steps can be run on their own, e.g.
 
 ```bash
@@ -114,8 +121,13 @@ dominates, and the following options reduce it, roughly in order of effect:
    `cuequivariance-torch` and the `cuequivariance-ops-torch-cu11/cu12` wheel
    matching `torch.version.cuda`. Changing the model changes the physics, so
    keep one model for all temperatures and report it.
-5. **Timestep**. `--check-dt 2` measures the NVE energy drift at 2 fs. If it is
-   below about 0.5 meV/atom/ps, `md.timestep_fs: 2.0` halves the cost.
+5. **Timestep**. With `md.timestep_fs: auto`, step 4 runs short NVE tests at
+   1 fs and 2 fs on the reference cell and uses 2 fs when its energy drift is
+   acceptable, halving the cost.
+
+`scripts/diagnose_speed.py` times force calls while sampling GPU utilisation
+and power, and says whether the GPU, its power limit or CPU-side overhead is
+the bottleneck.
 
 `md.budget_hours` sets the upper limit; `04_benchmark_plan.py` measures the
 speed of the chosen model on the actual cells and divides the budget.

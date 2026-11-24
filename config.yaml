@@ -36,8 +36,8 @@ dislocation:
   min_line_length: 10.0
 
 md:
-  temperatures: [400, 450, 500, 550]
-  timestep_fs: 1.0       # try 2.0 after `04_benchmark_plan.py --check-dt 2`
+  temperatures: [450, 500, 550]
+  timestep_fs: auto      # 2 fs if its NVE drift is acceptable, else 1 fs (decided in step 4)
   equil_ps: 5.0
   sample_every_fs: 200.0
   budget_hours: 20.0     # upper limit; runs stop early once converged

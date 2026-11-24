@@ -9,6 +9,7 @@ that the dislocation runs can use their core-detection threshold.
 """
 
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -106,8 +107,11 @@ def main():
         run("02_gsfe.py", args.config, log=log)
     if not (R / "dislocation" / "dislocation.json").exists():
         run("03_build_dislocation.py", args.config, log=log)
-    if not (R / "plan.json").exists():
+    plan_f = R / "plan.json"
+    if not plan_f.exists() or json.loads(plan_f.read_text()).get("version", 1) < 2:
         run("04_benchmark_plan.py", args.config, "--jobs", jobs, log=log)
+    # the benchmark falls back to one process when concurrency does not pay off
+    jobs = min(jobs, json.loads(plan_f.read_text()).get("jobs", jobs))
     if not (R / "thermal_expansion.json").exists():
         run("05_thermal_expansion.py", args.config, log=log)
 

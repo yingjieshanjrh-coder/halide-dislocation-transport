@@ -15,7 +15,7 @@ from ase.io import read
 
 from hdt.atomistic import mean_pressure_gpa
 from hdt.calculators import get_calculator
-from hdt.config import load_config, runs_dir, save_json
+from hdt.config import timestep, load_config, runs_dir, save_json
 
 
 def main():
@@ -35,7 +35,7 @@ def main():
     rep = np.maximum(1, np.ceil(te["min_width"] / widths)).astype(int)
     small = bulk.repeat(tuple(int(x) for x in rep))
     calc = get_calculator(cfg)
-    dt = md["timestep_fs"]
+    dt = timestep(cfg)
     eq = int(te["equil_ps"] * 1000 / dt)
     ns = int(te["sample_ps"] * 1000 / dt)
     print(f"bulk cell repeated {rep.tolist()} -> {len(small)} atoms")

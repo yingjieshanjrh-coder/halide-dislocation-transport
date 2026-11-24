@@ -25,7 +25,7 @@ from hdt.atomistic import (FrameWriter, init_velocities, load_checkpoint, make_t
                            save_checkpoint)
 from hdt.calculators import describe, get_calculator
 from hdt.cells import dislocation_cell, reference_cell
-from hdt.config import load_config, load_json, runs_dir, save_json
+from hdt.config import timestep, load_config, load_json, runs_dir, save_json
 
 
 def tkey(T):
@@ -63,7 +63,7 @@ def main():
 
     plan_f = runs_dir(cfg) / "plan.json"
     plan = load_json(plan_f) if plan_f.exists() else {}
-    dt = md["timestep_fs"]
+    dt = timestep(cfg)
     steps = args.steps or plan.get("production_steps", {}).get(args.system) \
         or int(md["max_ps"] * 1000 / dt)
     eq_steps = plan.get("equil_steps", int(md["equil_ps"] * 1000 / dt))
