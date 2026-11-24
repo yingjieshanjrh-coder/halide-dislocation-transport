@@ -15,7 +15,8 @@ calculator:
   model: medium-mpa-0
   device: cuda
   default_dtype: float32 # MD; static steps use relax.dtype
-  enable_cueq: false     # set true if cuequivariance is installed (faster MD)
+  enable_cueq: false     # true once cuequivariance matches your torch/CUDA build
+  # kwargs: {compile_mode: reduce-overhead}   # extra options passed to the calculator
 
 relax:
   fmax: 0.01
@@ -26,22 +27,38 @@ gsfe:
   planes: [[0, 0, 1], [1, 0, 0], [0, 1, 0], [1, 1, 0], [1, -1, 0]]
   grid: 6
   min_thickness: 16.0
+  max_b_ratio: 1.5       # ignore translations longer than 1.5x the shortest one
 
 dislocation:
-  burgers: auto          # or e.g. [1, 0, 0] in bulk-cell indices
-  cross_section: 40.0    # Angstrom
+  burgers: [1, 1, 0]     # "auto" picks it from the GSFE scan
+  cross_section: 40.0    # Angstrom; below ~35 A the far field is not bulk-like
+  bulk_cross_section: 20.0  # reference perfect cell, same orientation, ~4x fewer atoms
   min_line_length: 10.0
 
 md:
-  temperatures: [400, 450, 500, 550, 600]
-  timestep_fs: 1.0
-  equil_ps: 10.0
+  temperatures: [400, 450, 500, 550]
+  timestep_fs: 1.0       # try 2.0 after `04_benchmark_plan.py --check-dt 2`
+  equil_ps: 5.0
   sample_every_fs: 200.0
-  budget_hours: 20.0     # MD wall time to split across all runs
-  bulk_fraction: 0.2
-  max_ps: 2000.0
+  budget_hours: 20.0     # upper limit; runs stop early once converged
+  jobs: 3                # concurrent MD processes on one GPU
+  min_ps: 100.0
+  max_ps: 1000.0
+  bulk_time_ratio: 0.5
+  adaptive: true
+  check_every_ps: 25.0
+  target_rel_err: 0.15   # stop when the axial D is known to 15 %
+
+thermal_expansion:
+  enabled: true          # false = run at the relaxed 0 K lattice
 
 analysis:
   shell_edges: [0.0, 4.0, 7.0, 10.0, 1.0e9]
-  lags_ps: [2.0, 5.0, 10.0, 20.0]
-  window_ps: 10.0
+  lags_ps: [2.0, 4.0, 6.0, 8.0, 10.0]
+  window_ps: 5.0
+
+benchmark:               # compared by `04_benchmark_plan.py --models`
+  models:
+    - {type: mace, model: small}
+    - {type: mace, model: medium-mpa-0, enable_cueq: true}
+    - {type: sevennet, model: 7net-0}

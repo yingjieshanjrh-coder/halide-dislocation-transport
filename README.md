@@ -17,15 +17,17 @@ over several temperatures.
 | 0 | `00_fetch_structure.py` | lowest-energy structure from the Materials Project, or a user CIF |
 | 1 | `01_relax_bulk.py` | full cell relaxation, relaxed-ion elastic constants, VRH moduli |
 | 2 | `02_gsfe.py` | GSFE surfaces on a set of planes; picks the Burgers vector with the lowest unstable stacking-fault energy |
-| 3 | `03_build_dislocation.py` | screw dislocation quadrupole (+b / -b) in a periodic cell, relaxed with the cell; matching perfect cell |
-| 4 | `04_benchmark_plan.py` | measures MD throughput and splits the time budget over temperatures |
-| 5 | `05_thermal_expansion.py` | zero-pressure lattice scale at each temperature |
-| 6 | `06_md.py` | NVT MD (Bussi thermostat), restartable, frames stored as npz chunks |
-| 7 | `07_analyze.py` | core tracking, shell-resolved axial diffusivity, Li density profile, Arrhenius fits |
+| 3 | `03_build_dislocation.py` | screw dislocation quadrupole (+b / -b) in a periodic cell, relaxed with the cell; a smaller perfect cell of the same orientation as the MD reference |
+| 4 | `04_benchmark_plan.py` | MD throughput (single and concurrent processes), model comparison, timestep check; sets upper run lengths |
+| 5 | `05_thermal_expansion.py` | zero-pressure lattice scale at each temperature (bracketed scan) |
+| 6 | `06_md.py` | NVT MD (Bussi thermostat), restartable, stops when the diffusivity has converged |
+| 7 | `07_analyze.py` | core tracking, shell-resolved axial diffusivity with block errors, Li density profile, Arrhenius fits |
 | 8 | `08_plot.py` | figures |
 
 `scripts/run_all.py` runs everything in order, skips finished steps and resumes
-MD from checkpoints, so it can be stopped and restarted at any point.
+MD from checkpoints, so it can be stopped and restarted at any point. With
+`--jobs N` it keeps N MD runs alive on the GPU at once; reference runs start
+first and each dislocation run waits for the reference at its temperature.
 
 ### Dislocation construction
 
@@ -40,12 +42,20 @@ the structure is then relaxed together with the cell.
 ### Core tracking and transport analysis
 
 Cores are located from the centro-symmetry parameter of the anion sublattice,
-computed on positions averaged over short windows (default 10 ps) to remove
-thermal noise; the threshold is a high percentile of the same quantity in the
-perfect cell at the same temperature. For each lag time the axial MSD is
-accumulated only over Li atoms that stay inside a given shell for the entire
-lag, and D<sub>z</sub> is obtained from the slope over several lags. The perfect
-cell gives the reference D<sub>z</sub> along the same crystallographic direction.
+computed on positions averaged over short windows (default 5 ps); the
+threshold is a high percentile of the same quantity in the perfect cell at the
+same temperature.
+
+Screw dislocations in these cells glide at the MD temperatures, and every
+passage shifts the crystal on one side of the glide plane by b along z. A plain
+MSD would count this as Li diffusion. The axial displacement of each Li is
+therefore measured relative to the mean displacement of its eight nearest
+framework atoms, chosen at the time origin. Li ions are assigned to radial
+shells by their distance to the nearest core at the time origin, D<sub>z</sub> is
+the slope of the shell MSD over several lags, and its standard error comes
+from splitting the run into blocks. The perfect cell gives the reference
+D<sub>z</sub> along the same crystallographic direction, and the outermost shell of the
+dislocated cell should agree with it; `07_analyze.py` warns when it does not.
 
 ## Installation
 
@@ -84,14 +94,31 @@ Unit tests (numpy only, no potential needed):
 pytest -q tests
 ```
 
-## Run time
+## Run time and how to shorten it
 
-Everything except MD takes on the order of one to two hours on a single
-consumer GPU. MD gets `md.budget_hours` (default 20 h); step 4 measures the
-speed of the chosen model on the actual dislocation cell and sets the run
-length per temperature accordingly. If the planned production time is below
-`md.min_ps`, reduce `dislocation.cross_section`, the number of temperatures,
-or switch to a faster model.
+Everything except MD takes one to two hours on a single consumer GPU. MD
+dominates, and the following options reduce it, roughly in order of effect:
+
+1. **Concurrent runs** (`md.jobs`, `--jobs`). Cells of 1000-3000 atoms leave
+   most of a GPU idle. `python scripts/04_benchmark_plan.py --jobs 3` reports
+   the total throughput of three processes against one.
+2. **Adaptive run length** (`md.adaptive`, `md.target_rel_err`). Each run is
+   analysed every `md.check_every_ps` after `md.min_ps` and stops when the
+   axial diffusivity has the requested relative error. High temperatures
+   usually converge in 100-200 ps.
+3. **Small reference cell** (`dislocation.bulk_cross_section`). The perfect
+   crystal needs no 40 A cross-section; the default reference has about a
+   quarter of the atoms.
+4. **Faster model**. `--models` benchmarks every entry under
+   `benchmark.models`. `enable_cueq: true` needs `cuequivariance`,
+   `cuequivariance-torch` and the `cuequivariance-ops-torch-cu11/cu12` wheel
+   matching `torch.version.cuda`. Changing the model changes the physics, so
+   keep one model for all temperatures and report it.
+5. **Timestep**. `--check-dt 2` measures the NVE energy drift at 2 fs. If it is
+   below about 0.5 meV/atom/ps, `md.timestep_fs: 2.0` halves the cost.
+
+`md.budget_hours` sets the upper limit; `04_benchmark_plan.py` measures the
+speed of the chosen model on the actual cells and divides the budget.
 
 ## Outputs (`runs/`)
 
@@ -103,6 +130,7 @@ dislocation/  perfect.extxyz, unrelaxed.extxyz, relaxed.extxyz, dislocation.json
 md/           <system>_T<T>/frames_*.npz, meta.json, md.log
 results/      T<T>.json, summary.json, summary.csv
 figures/      arrhenius.png, core_bulk_ratio.png, li_density_profile.png, gsfe_surfaces.png
+logs/         one log per MD run when started from run_all.py
 ```
 
 ## Limitations
@@ -111,10 +139,14 @@ figures/      arrhenius.png, core_bulk_ratio.png, li_density_profile.png, gsfe_s
   tends to overestimate absolute diffusivities. Ratios between the core region
   and the perfect crystal computed with the same potential are more robust;
   cross-checking with a second model (`calculator.type: sevennet`) is advised.
-* The Materials Project structure is an ordered model of Li<sub>3</sub>InCl<sub>6</sub>; the
-  experimental Li/In site disorder is not represented.
+* The experimental Li/In site disorder is not represented.
 * Only screw dislocations are built. Edge dislocations in ionic crystals need
   charge-neutral extra half-planes and are not handled here.
+* The C2 Materials Project entry (mp-676109) is an ordered approximant of the
+  experimental C2/m structure.
+* With the screw dislocations gliding, the core shell samples a moving
+  region; the local-frame displacement removes rigid shifts but not the
+  short-lived distortion left behind a passing core.
 * The largest-gap rule used to place the fault plane in GSFE cells picks one
   termination per plane; other terminations may have lower energies.
 
