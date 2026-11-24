@@ -31,6 +31,7 @@ gsfe:
 
 dislocation:
   burgers: [1, 1, 0]     # "auto" picks it from the GSFE scan
+  fmax: 0.025            # the 960-atom cell settles at ~0.025 eV/A
   cross_section: 40.0    # Angstrom target; a 36 A lattice vector is kept single
   bulk_cross_section: 20.0  # reference perfect cell, same orientation, ~4x fewer atoms
   min_line_length: 10.0
@@ -51,6 +52,10 @@ md:
 
 thermal_expansion:
   enabled: true          # false = run at the relaxed 0 K lattice
+  scales: [1.0, 1.02, 1.04]   # brackets the zero-pressure point found in the test run
+  step: 0.02
+  equil_ps: 1.0
+  sample_ps: 3.0
 
 analysis:
   shell_edges: [0.0, 4.0, 7.0, 10.0, 1.0e9]

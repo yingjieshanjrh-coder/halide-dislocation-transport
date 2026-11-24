@@ -32,7 +32,14 @@ class GpuSampler:
                                       "--format=csv,noheader,nounits"],
                                      capture_output=True, text=True, timeout=5).stdout
                 f = [x.strip() for x in out.splitlines()[0].split(",")]
-                self.rows.append((float(f[0]), float(f[1]), float(f[2]), float(f[3]), f[4]))
+
+                def num(x):  # laptop GPUs report some fields as [N/A]
+                    try:
+                        return float(x)
+                    except ValueError:
+                        return float("nan")
+
+                self.rows.append((num(f[0]), num(f[1]), num(f[2]), num(f[3]), f[4]))
             except Exception:
                 pass
             self._stop.wait(self.interval)
@@ -52,8 +59,10 @@ class GpuSampler:
         if not self.rows:
             return None
         a = np.array([r[:4] for r in self.rows])
-        return {"util": a[:, 0].mean(), "power": a[:, 1].mean(), "power_limit": a[:, 2].mean(),
-                "sm_clock": a[:, 3].mean(), "pstate": self.rows[-1][4]}
+        with np.errstate(all="ignore"):
+            m = [np.nanmean(a[:, k]) if np.isfinite(a[:, k]).any() else float("nan") for k in range(4)]
+        return {"util": m[0], "power": m[1], "power_limit": m[2], "sm_clock": m[3],
+                "pstate": self.rows[-1][4]}
 
 
 def time_calls(atoms, calc, n=10, warm=3):
