@@ -31,7 +31,7 @@ gsfe:
 
 dislocation:
   burgers: [1, 1, 0]     # "auto" picks it from the GSFE scan
-  cross_section: 40.0    # Angstrom; below ~35 A the far field is not bulk-like
+  cross_section: 40.0    # Angstrom target; a 36 A lattice vector is kept single
   bulk_cross_section: 20.0  # reference perfect cell, same orientation, ~4x fewer atoms
   min_line_length: 10.0
 
@@ -41,7 +41,7 @@ md:
   equil_ps: 5.0
   sample_every_fs: 200.0
   budget_hours: 20.0     # upper limit; runs stop early once converged
-  jobs: 2                # concurrent MD processes on one GPU (laptop: 1-2)
+  jobs: 1                # concurrent MD processes; >1 only if GPU memory allows
   min_ps: 100.0
   max_ps: 1000.0
   bulk_time_ratio: 0.5

@@ -64,7 +64,8 @@ def plane_basis(cell, hkl, nmax=6):
     return np.array([v1, v2, v3], dtype=int)
 
 
-def screw_supercell_matrix(cell, b_idx, cross_section=40.0, min_line=10.0, nmax=5, max_cos=0.35):
+def screw_supercell_matrix(cell, b_idx, cross_section=40.0, min_line=10.0, nmax=5, max_cos=0.35,
+                           min_width=15.0):
     """Integer matrix P (rows) for a supercell with its third vector along b.
 
     The first two rows are chosen so that their projections onto the plane
@@ -98,8 +99,12 @@ def screw_supercell_matrix(cell, b_idx, cross_section=40.0, min_line=10.0, nmax=
     if i2 is None:
         raise ValueError("could not find a second transverse lattice vector")
 
-    n1 = max(2, int(round(cross_section / plen[i1])))
-    n2 = max(2, int(round(cross_section / plen[i2])))
+    # repeat each transverse vector to roughly cross_section, but never below
+    # min_width (twice a typical model cutoff); long vectors may stay single
+    def repeats(length):
+        return max(1, int(round(cross_section / length)), int(np.ceil(min_width / length)))
+
+    n1, n2 = repeats(plen[i1]), repeats(plen[i2])
     nl = max(1, int(np.ceil(min_line / bl)))
     P = np.array([n1 * idx[i1], n2 * idx[i2], nl * b_idx], dtype=int)
     if np.linalg.det(P.astype(float)) < 0:

@@ -171,8 +171,9 @@ def main():
     disl_steps = (per_T - eq * (nd + nb)) / (nd + r * nb)
     cap = int(md["max_ps"] * 1000 / dt)
     rnd = int(md["round_ps"] * 1000 / dt)
-    disl_steps = int(min(max(disl_steps, 0), cap) // rnd * rnd)
-    bulk_steps = int(min(max(r * disl_steps, rnd), cap) // rnd * rnd)
+    # round to the nearest multiple of round_ps, at least one multiple
+    disl_steps = int(min(max(round(disl_steps / rnd), 1) * rnd, cap))
+    bulk_steps = int(min(max(round(r * disl_steps / rnd), 1) * rnd, cap))
 
     plan = {"version": 2, "timestep_fs": dt, "timestep_check": drift,
             "rate_atom_steps_per_s": rate, "rate_single_process": rate1, "jobs": jobs,

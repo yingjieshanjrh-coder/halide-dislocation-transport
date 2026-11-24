@@ -85,6 +85,10 @@ def main():
     from hdt.config import load_config, runs_dir
 
     cfg = load_config(args.config)
+    if not (runs_dir(cfg, "dislocation") / "dislocation.json").exists():
+        print("building the dislocation cell first (scripts/03_build_dislocation.py)...", flush=True)
+        subprocess.run([sys.executable, "-u", str(Path(__file__).parent / "03_build_dislocation.py"),
+                        "--config", args.config], check=True)
     lines = []
 
     def say(s=""):
@@ -112,13 +116,18 @@ def main():
     for model in args.models:
         calc = mace_mp(model=model, device="cuda", default_dtype="float32")
         for name, at in (("dislocation", disl), ("reference", ref)):
+            torch.cuda.reset_peak_memory_stats()
             with gpu:
                 t = time_calls(at, calc)
             g = gpu.summary() or {}
+            peak = torch.cuda.max_memory_allocated() / 2 ** 30
+            free, total = (x / 2 ** 30 for x in torch.cuda.mem_get_info())
+            g.update(peak_gb=peak, free_gb=free, total_gb=total)
             results[(model, name)] = (t, g)
             say(f"{model:14s} {name:11s} {len(at):5d} atoms: {t * 1000:7.1f} ms/call, "
                 f"{len(at) / t:.2e} atom-steps/s | GPU util {g.get('util', float('nan')):.0f} %, "
-                f"power {g.get('power', float('nan')):.0f} W, SM {g.get('sm_clock', float('nan')):.0f} MHz")
+                f"power {g.get('power', float('nan')):.0f} W, SM {g.get('sm_clock', float('nan')):.0f} MHz, "
+                f"peak memory {g['peak_gb']:.1f} GB (free {g['free_gb']:.1f} of {g['total_gb']:.1f} GB)")
         del calc
         torch.cuda.empty_cache()
 
@@ -129,7 +138,11 @@ def main():
     util = g_d.get("util", np.nan)
     power, limit = g_d.get("power", np.nan), g_d.get("power_limit", np.nan)
     say(f"time per atom, large vs small cell: {scaling:.2f} (1 = compute bound, << 1 = fixed overhead)")
-    if np.isfinite(util) and util < 40:
+    if g_d["free_gb"] < 1.0 or g_d["peak_gb"] > 0.8 * g_d["total_gb"]:
+        say("diagnosis: GPU memory nearly full; on Windows the driver then moves data to system "
+            "RAM and everything slows down. Use md.jobs 1, a smaller cell, or set 'CUDA - Sysmem "
+            "Fallback Policy' to 'Prefer No Sysmem Fallback' in the NVIDIA Control Panel.")
+    elif np.isfinite(util) and util < 40:
         say("diagnosis: CPU / Python overhead dominates (GPU mostly idle). Concurrent runs "
             "(md.jobs 2-3) should help.")
     elif np.isfinite(power) and np.isfinite(limit) and power < 0.5 * limit:
