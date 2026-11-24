@@ -1,9 +1,11 @@
 """Run the full workflow, skipping steps whose outputs already exist.
 
     python scripts/run_all.py --config config.yaml
+    python scripts/run_all.py --jobs 3          # three MD runs at a time on one GPU
 
-Safe to interrupt and restart: finished steps are skipped and MD resumes
-from its last checkpoint.
+Safe to interrupt and restart: finished steps are skipped and MD resumes from
+its last checkpoint. Reference (perfect-crystal) runs are scheduled first so
+that the dislocation runs can use their core-detection threshold.
 """
 
 import argparse
@@ -18,29 +20,83 @@ sys.path.insert(0, str(ROOT))
 from hdt.config import load_config, runs_dir
 
 
+class Log:
+    def __init__(self, path):
+        self.f = open(path, "a", encoding="utf-8")
+
+    def __call__(self, msg):
+        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
+        print(line, flush=True)
+        self.f.write(line + "\n")
+        self.f.flush()
+
+
+def cmd(script, cfg_path, *extra):
+    return [sys.executable, "-u", str(ROOT / "scripts" / script), "--config", cfg_path, *map(str, extra)]
+
+
 def run(script, cfg_path, *extra, log):
-    cmd = [sys.executable, str(ROOT / "scripts" / script), "--config", cfg_path, *map(str, extra)]
     t0 = time.time()
-    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-    print(f"[{stamp}] {' '.join(cmd[1:])}", flush=True)
-    log.write(f"[{stamp}] {' '.join(cmd[1:])}\n")
-    log.flush()
-    subprocess.run(cmd, check=True)
-    msg = f"    finished in {(time.time() - t0) / 60:.1f} min"
-    print(msg, flush=True)
-    log.write(msg + "\n")
-    log.flush()
+    log(" ".join(cmd(script, cfg_path, *extra)[2:]))
+    subprocess.run(cmd(script, cfg_path, *extra), check=True)
+    log(f"    finished in {(time.time() - t0) / 60:.1f} min")
+
+
+def run_md_pool(tasks, cfg_path, jobs, logdir, log, ready=lambda task, busy: True):
+    """Run (system, T) MD tasks with at most ``jobs`` processes alive.
+
+    ``ready(task, busy)`` decides whether a pending task may start now; ``busy``
+    holds the tasks that are running or still waiting. If nothing is running
+    and nothing is ready, the first waiting task starts anyway.
+    """
+    pending = list(tasks)
+    active = []
+    failed = []
+    while pending or active:
+        while len(active) < jobs:
+            busy = {(s, t) for _, s, t, _, _ in active} | set(pending)
+            nxt = next((x for x in pending if ready(x, busy)), None)
+            if nxt is None and not active and pending:
+                nxt = pending[0]
+            if nxt is None:
+                break
+            pending.remove(nxt)
+            system, T = nxt
+            lf = open(logdir / f"md_{system}_T{T}.log", "a", encoding="utf-8")
+            p = subprocess.Popen(cmd("06_md.py", cfg_path, "--system", system, "--T", T),
+                                 stdout=lf, stderr=subprocess.STDOUT)
+            active.append((p, system, T, lf, time.time()))
+            log(f"start MD {system} T={T} (pid {p.pid})")
+        time.sleep(5)
+        still = []
+        for p, system, T, lf, t0 in active:
+            rc = p.poll()
+            if rc is None:
+                still.append((p, system, T, lf, t0))
+                continue
+            lf.close()
+            dt = (time.time() - t0) / 60
+            if rc == 0:
+                log(f"done  MD {system} T={T} in {dt:.0f} min")
+            else:
+                log(f"FAILED MD {system} T={T} (exit {rc}); see {lf.name}")
+                failed.append((system, T))
+        active = still
+    return failed
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--cif", help="starting structure instead of the Materials Project query")
+    ap.add_argument("--jobs", type=int, help="concurrent MD processes (default md.jobs)")
     ap.add_argument("--skip-md", action="store_true")
     args = ap.parse_args()
     cfg = load_config(args.config)
+    jobs = args.jobs or cfg["md"].get("jobs", 1)
     R = runs_dir(cfg)
-    log = open(R / "pipeline.log", "a")
+    logdir = runs_dir(cfg, "logs")
+    log = Log(R / "pipeline.log")
 
     if not (R / "structures" / "bulk_input.vasp").exists():
         run("00_fetch_structure.py", args.config, *(["--cif", args.cif] if args.cif else []), log=log)
@@ -51,22 +107,28 @@ def main():
     if not (R / "dislocation" / "dislocation.json").exists():
         run("03_build_dislocation.py", args.config, log=log)
     if not (R / "plan.json").exists():
-        run("04_benchmark_plan.py", args.config, log=log)
+        run("04_benchmark_plan.py", args.config, "--jobs", jobs, log=log)
     if not (R / "thermal_expansion.json").exists():
         run("05_thermal_expansion.py", args.config, log=log)
 
     if not args.skip_md:
-        for T in cfg["md"]["temperatures"]:
-            tk = str(int(T)) if float(T).is_integer() else str(T)
-            for system in ("dislocation", "bulk"):
-                if not (R / "md" / f"{system}_T{tk}" / "DONE").exists():
-                    run("06_md.py", args.config, "--system", system, "--T", T, log=log)
-            # analyse as we go so partial results are available if the run is stopped
-            run("07_analyze.py", args.config, log=log)
+        temps = cfg["md"]["temperatures"]
+        tk = [str(int(T)) if float(T).is_integer() else str(T) for T in temps]
+        # references first; within each group, lowest temperature first (slowest to converge)
+        tasks = [(s, t) for s in ("bulk", "dislocation") for t in sorted(tk, key=float)
+                 if not (R / "md" / f"{s}_T{t}" / "DONE").exists()]
+
+        def ready(task, busy):
+            # a dislocation run waits until the reference run at the same T is no longer busy
+            s, t = task
+            return s == "bulk" or ("bulk", t) not in busy
+
+        failed = run_md_pool(tasks, args.config, jobs, logdir, log, ready=ready)
+        if failed:
+            log(f"{len(failed)} MD run(s) failed: {failed}")
 
     run("07_analyze.py", args.config, log=log)
     run("08_plot.py", args.config, log=log)
-    log.close()
 
 
 if __name__ == "__main__":

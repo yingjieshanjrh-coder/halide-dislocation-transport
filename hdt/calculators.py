@@ -13,18 +13,20 @@ def get_calculator(cfg, dtype=None):
                   dispersion=c.get("dispersion", False))
         if c.get("enable_cueq"):
             kw["enable_cueq"] = True
+        kw.update(c.get("kwargs", {}))  # e.g. compile_mode, enable_oeq in recent mace-torch
         return mace_mp(**kw)
 
     if kind == "mace_file":
         from mace.calculators import MACECalculator
         return MACECalculator(model_paths=c["path"], device=device, default_dtype=dtype,
-                              enable_cueq=bool(c.get("enable_cueq", False)))
+                              enable_cueq=bool(c.get("enable_cueq", False)), **c.get("kwargs", {}))
 
     if kind == "sevennet":
         from sevenn.calculator import SevenNetCalculator
         kw = dict(model=c.get("model", "7net-0"), device=device)
         if c.get("modal"):
             kw["modal"] = c["modal"]
+        kw.update(c.get("kwargs", {}))
         return SevenNetCalculator(**kw)
 
     if kind == "lj":

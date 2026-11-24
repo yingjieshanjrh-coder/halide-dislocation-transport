@@ -73,8 +73,14 @@ def main():
         print(f"({tag}) d = {info['d_hkl']:.2f} A, best path b = {best['b_length']:.2f} A, "
               f"gamma_us = {best['gamma_us']:.3f} J/m^2")
 
-    cands = [(p["gamma_us"], p["b_length"], r["plane_tag"], p) for r in summary for p in r["paths"]]
+    # long translations (e.g. the stacking period of a layered cell) are not
+    # realistic Burgers vectors: keep only those close to the shortest one
+    bmin = min(p["b_length"] for r in summary for p in r["paths"])
+    bmax = g["max_b_ratio"] * bmin
+    cands = [(p["gamma_us"], p["b_length"], r["plane_tag"], p) for r in summary for p in r["paths"]
+             if p["b_length"] <= bmax]
     cands.sort(key=lambda x: (x[0], x[1]))
+    print(f"Burgers vector candidates limited to |b| <= {bmax:.2f} A")
     chosen = cands[0]
     res = {"planes": summary,
            "proposed": {"plane": chosen[2], "b_idx": chosen[3]["b_idx"],

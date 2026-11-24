@@ -39,6 +39,12 @@ def main():
     e_perfect = perfect.get_potential_energy()
     write(out / "perfect.extxyz", perfect)
 
+    # smaller defect-free cell with the same orientation, used as the MD reference
+    small, sinfo = oriented_supercell(bulk, b_idx, dc["bulk_cross_section"], dc["min_line_length"])
+    small.info["b_length"] = b_len
+    write(out / "perfect_small.extxyz", small)
+    print(f"reference cell for bulk MD: {sinfo['repeats']} -> {len(small)} atoms")
+
     disl, cores0, tinfo = insert_screw_quadrupole(perfect, b_len, dc["core_offset"], dc["image_sum"])
     print(f"boundary tilt {np.round(tinfo['tilt'], 3)} A (spread {np.round(tinfo['tilt_spread'], 3)})")
     write(out / "unrelaxed.extxyz", disl)
@@ -59,7 +65,7 @@ def main():
     disl.info["cores_xy"] = cores.ravel().tolist()
     disl.info["b_length"] = b_len
     write(out / "relaxed.extxyz", disl)
-    res = {**info, "b_length": b_len, "natoms": len(disl), "relax_converged": ok,
+    res = {**info, "b_length": b_len, "natoms_reference": len(small), "reference_P": sinfo["P"], "natoms": len(disl), "relax_converged": ok,
            "line_length": float(disl.cell.lengths()[2]),
            "core_guess_xy": cores0.tolist(), "cores_xy": cores.tolist(),
            "core_atoms_flagged": counts.tolist(), "csp_threshold": float(thr),
