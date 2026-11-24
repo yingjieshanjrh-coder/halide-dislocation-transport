@@ -88,30 +88,6 @@ def test_locate_cores_periodic():
     assert np.all(cnt == 40)
 
 
-def test_stays_inside():
-    m = np.array([[1, 1], [1, 0], [1, 1], [1, 1]], dtype=bool)
-    s = tr.stays_inside(m, 1)
-    assert s.tolist() == [[True, False], [True, False], [True, True]]
-
-
-def test_shell_msd_recovers_two_diffusivities():
-    rng = np.random.default_rng(3)
-    F, n_fast, n_slow, dt = 3000, 300, 300, 0.1
-    D_fast, D_slow = 0.5, 0.05
-    steps = np.concatenate([rng.normal(0, np.sqrt(2 * D_fast * dt), (F, n_fast)),
-                            rng.normal(0, np.sqrt(2 * D_slow * dt), (F, n_slow))], axis=1)
-    z = np.cumsum(steps, axis=0)
-    pos = np.zeros((F, n_fast + n_slow, 3))
-    pos[..., 2] = z
-    r = np.concatenate([np.full((F, n_fast), 2.0), np.full((F, n_slow), 15.0)], axis=1)
-    lags = [10, 20, 50]
-    msd, cnt = tr.shell_axial_msd(pos, r, [0, 5, np.inf], lags)
-    D0, _ = tr.fit_diffusion(np.array(lags) * dt, msd[0])
-    D1, _ = tr.fit_diffusion(np.array(lags) * dt, msd[1])
-    assert D0 == pytest.approx(D_fast, rel=0.1)
-    assert D1 == pytest.approx(D_slow, rel=0.1)
-
-
 def test_arrhenius():
     T = np.array([400, 450, 500, 550, 600.0])
     D = 10.0 * np.exp(-0.35 / (tr.KB_EV * T))

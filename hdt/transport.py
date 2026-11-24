@@ -62,38 +62,93 @@ def distance_to_cores(xy, cores, A):
     return r
 
 
-def stays_inside(member, L):
-    """True where an atom is inside a region for every frame in [t0, t0 + L].
+def framework_neighbors(p_mob, p_fw, cell, k=8):
+    """Indices (F, n_mob, k) of the k nearest framework atoms of each mobile atom, per frame.
 
-    member: (F, N) bool. Returns (F - L, N) bool.
+    Periodic boundaries are handled by building a KD-tree over the framework
+    and its 26 neighbouring images, which is valid while the k-th neighbour
+    distance is below the smallest cell width.
     """
-    out = (~member).astype(np.int32)
-    c = np.zeros((out.shape[0] + 1, out.shape[1]), dtype=np.int32)
-    np.cumsum(out, axis=0, out=c[1:])
-    return (c[L + 1:] - c[:-L - 1]) == 0
+    from scipy.spatial import cKDTree
+
+    cell = np.asarray(cell, dtype=float)
+    inv = np.linalg.inv(cell)
+    shifts = np.array([[i, j, l] for i in (-1, 0, 1) for j in (-1, 0, 1) for l in (-1, 0, 1)]) @ cell
+    n_fw = p_fw.shape[1]
+    out = np.empty((len(p_mob), p_mob.shape[1], k), dtype=np.int32)
+    for f in range(len(p_mob)):
+        fw = p_fw[f] - np.floor(p_fw[f] @ inv) @ cell
+        mob = p_mob[f] - np.floor(p_mob[f] @ inv) @ cell
+        tree = cKDTree((fw[None, :, :] + shifts[:, None, :]).reshape(-1, 3))
+        _, idx = tree.query(mob, k=k)
+        out[f] = idx % n_fw
+    return out
 
 
-def shell_axial_msd(pos, r, edges, lags):
-    """Axial (z) MSD of atoms that remain within each radial shell for the whole lag.
+def local_frame_dz(z_mob, z_fw, nbr, origins, L):
+    """Axial displacement over lag L relative to the framework around the starting site.
 
-    Returns (msd, counts) with shapes (n_shells, n_lags).
+    For every time origin the mean displacement of the k framework neighbours
+    (selected at the origin) is subtracted from the displacement of the mobile
+    atom. Rigid shifts of the surrounding lattice, such as those produced when
+    a screw dislocation glides past, therefore do not count as diffusion.
+    Returns (dz, used) with dz of shape (n_used_origins, n_mob).
+    """
+    origins = np.asarray(origins)
+    used = origins + L < len(z_mob)
+    o = origins[used]
+    dz = z_mob[o + L] - z_mob[o]
+    dfw = z_fw[o + L] - z_fw[o]
+    ref = dfw[np.arange(len(o))[:, None, None], nbr[used]].mean(axis=2)
+    return dz - ref, used
+
+
+def shell_block_sums(dz2, r0, origin_frames, edges, n_blocks, n_frames):
+    """Sum of squared displacements and sample counts per (time block, radial shell).
+
+    Atoms are assigned to shells by their distance to the nearest core at the
+    time origin; edges[0] must be 0 and the last edge acts as infinity.
     """
     ns = len(edges) - 1
-    msd = np.full((ns, len(lags)), np.nan)
-    cnt = np.zeros((ns, len(lags)), dtype=np.int64)
-    z = pos[..., 2]
+    block = np.minimum((np.asarray(origin_frames) * n_blocks) // n_frames, n_blocks - 1)
+    shell = np.digitize(r0, np.asarray(edges)[1:-1])
+    idx = (block[:, None] * ns + shell).ravel()
+    sums = np.bincount(idx, weights=dz2.ravel(), minlength=n_blocks * ns).reshape(n_blocks, ns)
+    cnts = np.bincount(idx, minlength=n_blocks * ns).reshape(n_blocks, ns)
+    return sums, cnts
+
+
+def block_diffusion(sums, cnts, lag_ps, min_samples=50):
+    """1D diffusivity per shell from MSD slopes, with block-averaged standard errors.
+
+    sums, cnts: (n_lags, n_blocks, n_shells). Returns (D, err, msd, counts).
+    """
+    t = np.asarray(lag_ps, float)
+    nl, nb, ns = sums.shape
+    tot_s, tot_c = sums.sum(axis=1), cnts.sum(axis=1)
+    msd = np.where(tot_c > 0, tot_s / np.maximum(tot_c, 1), np.nan)
+    D = np.full(ns, np.nan)
+    err = np.full(ns, np.nan)
     for s in range(ns):
-        member = (r >= edges[s]) & (r < edges[s + 1])
-        for j, L in enumerate(lags):
-            if L >= len(z):
-                continue
-            keep = stays_inside(member, L)
-            n = int(keep.sum())
-            cnt[s, j] = n
-            if n:
-                dz = z[L:] - z[:-L]
-                msd[s, j] = float((dz[keep] ** 2).mean())
-    return msd, cnt
+        ok = tot_c[:, s] >= min_samples
+        if ok.sum() >= 2:
+            D[s] = fit_diffusion(t[ok], msd[ok, s])[0]
+        per_block = []
+        for b in range(nb):
+            okb = cnts[:, b, s] >= max(2, min_samples // nb)
+            if okb.sum() >= 2:
+                per_block.append(fit_diffusion(t[okb], sums[okb, b, s] / cnts[okb, b, s])[0])
+        if len(per_block) >= 2:
+            err[s] = np.std(per_block, ddof=1) / np.sqrt(len(per_block))
+    return D, err, msd, tot_c
+
+
+def ratio_with_error(a, ea, b, eb):
+    if not (np.isfinite(a) and np.isfinite(b)) or b <= 0:
+        return np.nan, np.nan
+    r = a / b
+    rel2 = (ea / a) ** 2 + (eb / b) ** 2 if a != 0 else np.nan
+    return r, abs(r) * np.sqrt(rel2) if np.isfinite(rel2) else np.nan
 
 
 def radial_density(r, n_cores, line_length, bins, mean_density):

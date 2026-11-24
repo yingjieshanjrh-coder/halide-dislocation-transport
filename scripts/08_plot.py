@@ -42,15 +42,22 @@ def main():
         x = 1000.0 / T
 
         fig, ax = plt.subplots(figsize=(4.2, 3.4))
+        def series(key):
+            y = np.array([r.get(key, np.nan) for r in rows], float) * A2PS_TO_CM2S
+            e = np.array([r.get(key + "_err", np.nan) for r in rows], float) * A2PS_TO_CM2S
+            return y, np.nan_to_num(e)
+
         if any("D_bulk_axial" in r for r in rows):
-            y = np.array([r.get("D_bulk_axial", np.nan) for r in rows]) * A2PS_TO_CM2S
-            ax.semilogy(x, y, "ko-", label="perfect crystal")
+            y, e = series("D_bulk_axial")
+            ax.errorbar(x, y, yerr=e, fmt="ko-", capsize=2, label="perfect crystal")
         cmap = plt.get_cmap("viridis")
         for k in range(len(edges) - 1):
             key = f"D_shell{k}"
             if any(key in r for r in rows):
-                y = np.array([r.get(key, np.nan) for r in rows]) * A2PS_TO_CM2S
-                ax.semilogy(x, y, "s--", color=cmap(k / max(1, len(edges) - 2)), label=labels[k], ms=4)
+                y, e = series(key)
+                ax.errorbar(x, y, yerr=e, fmt="s--", ms=4, capsize=2,
+                            color=cmap(k / max(1, len(edges) - 2)), label=labels[k])
+        ax.set_yscale("log")
         ax.set_xlabel("1000 / T (K$^{-1}$)")
         ax.set_ylabel("$D_z$ (cm$^2$ s$^{-1}$)")
         ax.legend(fontsize=7, frameon=False)
@@ -61,10 +68,16 @@ def main():
         if any("ratio_core_bulk" in r for r in rows):
             fig, ax = plt.subplots(figsize=(4.0, 3.0))
             y = [r.get("ratio_core_bulk", np.nan) for r in rows]
-            ax.plot(T, y, "o-")
+            e = np.nan_to_num([r.get("ratio_core_bulk_err", np.nan) for r in rows])
+            ax.errorbar(T, y, yerr=e, fmt="o-", capsize=2, label="core / perfect")
+            if any("ratio_far_bulk" in r for r in rows):
+                yf = [r.get("ratio_far_bulk", np.nan) for r in rows]
+                ef = np.nan_to_num([r.get("ratio_far_bulk_err", np.nan) for r in rows])
+                ax.errorbar(T, yf, yerr=ef, fmt="s:", capsize=2, color="0.5", label="far field / perfect")
+                ax.legend(fontsize=7, frameon=False)
             ax.axhline(1.0, color="0.6", lw=0.8)
             ax.set_xlabel("T (K)")
-            ax.set_ylabel("$D_z$(core) / $D_z$(bulk)")
+            ax.set_ylabel("$D_z$ ratio")
             fig.tight_layout()
             fig.savefig(figs / "core_bulk_ratio.png", dpi=300)
             plt.close(fig)
