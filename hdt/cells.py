@@ -8,7 +8,10 @@ from .config import load_json, runs_dir
 
 
 def dislocation_cell(cfg):
-    return read(runs_dir(cfg, "dislocation") / "relaxed.extxyz")
+    f = runs_dir(cfg, "dislocation") / "relaxed.extxyz"
+    if not f.exists():
+        raise SystemExit(f"{f} not found; run scripts/03_build_dislocation.py first")
+    return read(f)
 
 
 def reference_cell(cfg):

@@ -33,6 +33,17 @@ def cells(cfg):
     return dislocation_cell(cfg), reference_cell(cfg)
 
 
+def free_gpu():
+    import gc
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except ImportError:
+        pass
+
+
 def worker(cfg_path, out, nsteps):
     cfg = load_config(cfg_path)
     disl, _ = cells(cfg)
@@ -95,15 +106,20 @@ def main():
         for m in [cfg["calculator"]] + list(cfg["benchmark"]["models"]):
             c2 = copy.deepcopy(cfg)
             c2["calculator"] = {**cfg["calculator"], **m}
+            calc = None
             try:
-                r = benchmark_md(disl, get_calculator(c2), dt_fs=md["timestep_fs"], nsteps=args.nsteps)
-                print(f"{describe(c2):40s} {r:.3e}")
+                calc = get_calculator(c2)
+                r = benchmark_md(disl, calc, dt_fs=md["timestep_fs"], nsteps=args.nsteps)
+                print(f"{describe(c2):40s} {r:.3e}", flush=True)
             except Exception as e:  # missing package, unsupported option, ...
-                print(f"{describe(c2):40s} failed: {type(e).__name__}: {e}")
+                print(f"{describe(c2):40s} failed: {type(e).__name__}: {e}", flush=True)
+            finally:
+                del calc
+                free_gpu()
         return
 
-    calc = get_calculator(cfg)
     if args.check_dt:
+        calc = get_calculator(cfg)
         for dt in sorted({md["timestep_fs"], args.check_dt}):
             slope, span = nve_drift(ref, calc, dt)
             print(f"dt = {dt:g} fs: NVE drift {slope:+.3f} meV/atom/ps (span {span:.2f} meV/atom)")
@@ -112,14 +128,18 @@ def main():
 
     jobs = args.jobs or md.get("jobs", 1)
     budget_h = args.budget_hours or md["budget_hours"]
-    rate1 = benchmark_md(disl, calc, dt_fs=md["timestep_fs"], nsteps=args.nsteps)
-    print(f"{describe(cfg)}: {rate1:.3e} atom-steps/s, one process, {len(disl)} atoms")
+    # all timing runs happen in child processes, so this process never holds
+    # a copy of the model on the GPU while the workers run
+    rate1, _ = parallel_rate(args.config, 1, args.nsteps, runs_dir(cfg))
+    print(f"{describe(cfg)}: {rate1:.3e} atom-steps/s, one process, {len(disl)} atoms", flush=True)
     rate = rate1
     if jobs > 1:
-        del calc
         rate, _ = parallel_rate(args.config, jobs, args.nsteps, runs_dir(cfg))
-        print(f"{jobs} processes: {rate:.3e} atom-steps/s in total "
-              f"({rate / rate1:.2f}x one process)")
+        gain = rate / rate1
+        print(f"{jobs} processes: {rate:.3e} atom-steps/s in total ({gain:.2f}x one process)")
+        if gain < 1.15:
+            print("concurrent runs give little here; use md.jobs: 1")
+            rate, jobs = rate1, 1
 
     temps = md["temperatures"]
     dt = md["timestep_fs"]
