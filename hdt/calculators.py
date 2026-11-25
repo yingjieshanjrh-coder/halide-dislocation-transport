@@ -1,7 +1,46 @@
 """Calculator factory. Universal potentials are imported lazily."""
 
 
+def limit_gpu_memory(cfg):
+    """Cap PyTorch's cached GPU memory for this process.
+
+    MD changes the neighbour count every step, so the caching allocator keeps
+    blocks of many sizes and its reserve grows. On Windows the driver then
+    spills to shared system memory instead of failing, and MD slows down
+    several-fold. With a cap the allocator releases cached blocks first.
+    """
+    c = cfg["calculator"]
+    if not str(c.get("device", "cuda")).startswith("cuda"):
+        return
+    try:
+        import torch
+    except ImportError:
+        return
+    if torch.cuda.is_available():
+        torch.cuda.set_per_process_memory_fraction(float(c.get("gpu_memory_fraction", 0.6)))
+
+
+def release_gpu_cache():
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except ImportError:
+        pass
+
+
+def gpu_reserved_gb():
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return torch.cuda.memory_reserved() / 2 ** 30
+    except ImportError:
+        pass
+    return float("nan")
+
+
 def get_calculator(cfg, dtype=None):
+    limit_gpu_memory(cfg)
     c = dict(cfg["calculator"])
     kind = c.get("type", "mace").lower()
     dtype = dtype or c.get("default_dtype", "float32")

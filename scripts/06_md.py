@@ -23,7 +23,7 @@ from ase.md import MDLogger
 from hdt.analysis import analyze, bulk_csp_threshold, load_run, relative_error
 from hdt.atomistic import (FrameWriter, init_velocities, load_checkpoint, make_thermostat,
                            save_checkpoint)
-from hdt.calculators import describe, get_calculator
+from hdt.calculators import describe, get_calculator, gpu_reserved_gb, release_gpu_cache
 from hdt.cells import dislocation_cell, reference_cell
 from hdt.config import timestep, load_config, load_json, runs_dir, save_json
 
@@ -91,6 +91,7 @@ def main():
         dyn = make_thermostat(atoms, T, dt, md["taut_fs"], seed=seed)
         dyn.attach(MDLogger(dyn, atoms, str(out / "equil.log"), header=True, peratom=True, mode="w"),
                    interval=500)
+        dyn.attach(release_gpu_cache, interval=100)
         t0 = time.time()
         dyn.run(eq_steps)
         print(f"equilibration {eq_steps} steps in {time.time() - t0:.0f} s", flush=True)
@@ -113,6 +114,7 @@ def main():
 
     dyn = make_thermostat(atoms, T, dt, md["taut_fs"], seed=seed + done)
     writer = FrameWriter(atoms, out, block // every, start_index=state["chunk_index"])
+    dyn.attach(release_gpu_cache, interval=every)
     dyn.attach(MDLogger(dyn, atoms, str(out / "md.log"), header=(done == 0), peratom=True, mode="a"),
                interval=1000)
     def converged_now():
@@ -140,7 +142,8 @@ def main():
         done = start + dyn.nsteps
         save_checkpoint(atoms, ckpt, done, {"chunk_index": writer.index})
         rate = len(atoms) * (done - start) / max(time.time() - t0, 1e-9)
-        msg = f"{args.system} T={T:g} K: {done * dt / 1000:.0f}/{steps * dt / 1000:.0f} ps, {rate:.2e} atom-steps/s"
+        msg = (f"{args.system} T={T:g} K: {done * dt / 1000:.0f}/{steps * dt / 1000:.0f} ps, "
+               f"{rate:.2e} atom-steps/s, GPU reserve {gpu_reserved_gb():.1f} GB")
         if adaptive and done >= min_steps:
             rel = converged_now()
             msg += f", rel. error {rel:.2f}"

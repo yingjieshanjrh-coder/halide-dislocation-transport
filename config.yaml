@@ -16,6 +16,7 @@ calculator:
   device: cuda
   default_dtype: float32 # MD; static steps use relax.dtype
   enable_cueq: false     # true once cuequivariance matches your torch/CUDA build
+  gpu_memory_fraction: 0.6  # cap per process; stops the cache from spilling into system RAM
   # kwargs: {compile_mode: reduce-overhead}   # extra options passed to the calculator
 
 relax:
