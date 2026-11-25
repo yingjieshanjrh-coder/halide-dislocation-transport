@@ -30,6 +30,11 @@ def main():
     mdroot = runs_dir(cfg, "md")
     outdir = runs_dir(cfg, "results")
     target = cfg["md"]["target_rel_err"]
+    lines = []
+
+    def say(msg=""):
+        print(msg, flush=True)
+        lines.append(str(msg))
 
     rows = []
     for T in cfg["md"]["temperatures"]:
@@ -70,7 +75,9 @@ def main():
             rf, ef = tr.ratio_with_error(row[f"D_shell{last}"], row[f"D_shell{last}_err"],
                                          row["D_bulk_axial"], row["D_bulk_axial_err"])
             row["ratio_far_bulk"], row["ratio_far_bulk_err"] = rf, ef
-            row["converged"] = bool(np.isfinite(e) and r > 0 and e / r <= target)
+            # same criterion as the MD stopping rule: relative error of the core D
+            d0, e0 = row["D_shell0"], row["D_shell0_err"]
+            row["converged"] = bool(np.isfinite(e0) and d0 > 0 and e0 / d0 <= target)
         rows.append(row)
 
         msg = f"T = {T} K"
@@ -80,25 +87,25 @@ def main():
             msg += f" | core D_z = {row['D_shell0']:.3e} +/- {row['D_shell0_err']:.1e}"
         if "ratio_core_bulk" in row:
             msg += f" | ratio = {row['ratio_core_bulk']:.2f} +/- {row['ratio_core_bulk_err']:.2f}"
-        print(msg)
+        say(msg)
         if "ratio_far_bulk" in row and np.isfinite(row["ratio_far_bulk_err"]):
             dev = abs(row["ratio_far_bulk"] - 1)
             if dev > 0.3 and dev > 2 * row["ratio_far_bulk_err"]:
-                print(f"  warning: far-field D differs from the perfect crystal by a factor "
+                say(f"  warning: far-field D differs from the perfect crystal by a factor "
                       f"{row['ratio_far_bulk']:.2f}; the cross-section is probably too small")
         if d:
             if "core_path_A" in d and max(d["core_path_A"]) > 5.0:
-                print(f"  note: core path length up to {max(d['core_path_A']):.1f} A (glide)")
+                say(f"  note: core path length up to {max(d['core_path_A']):.1f} A (glide)")
             ab = b.get("anion_msd_half_run", float("nan"))
             if np.isfinite(ab) and ab > 1.5:
-                print(f"  warning: anions mobile in the perfect crystal (MSD {ab:.1f} A^2); "
+                say(f"  warning: anions mobile in the perfect crystal (MSD {ab:.1f} A^2); "
                       "temperature too high for this potential")
             elif np.isfinite(ab) and d["anion_msd_half_run"] > 3 * max(ab, 0.3):
-                print(f"  note: anion MSD {d['anion_msd_half_run']:.1f} A^2 with dislocations vs "
+                say(f"  note: anion MSD {d['anion_msd_half_run']:.1f} A^2 with dislocations vs "
                       f"{ab:.1f} A^2 without; framework motion is tied to the dislocations")
 
     if not rows:
-        print("no MD output found")
+        say("no MD output found")
         return
 
     Ts = np.array([r["T"] for r in rows], float)
@@ -118,11 +125,15 @@ def main():
         w.writeheader()
         w.writerows(rows)
 
-    print("\nActivation energies (eV):")
+    say("\nActivation energies (eV):")
     for k, v in series.items():
         if np.isfinite(v["Ea"]):
             e = f" +/- {v['Ea_err']:.3f}" if np.isfinite(v["Ea_err"]) else ""
-            print(f"  {k:14s} {v['Ea']:.3f}{e}  (n = {v['n']})")
+            say(f"  {k:14s} {v['Ea']:.3f}{e}  (n = {v['n']})")
+    not_conv = [r["T"] for r in rows if not r.get("converged")]
+    if not_conv:
+        say(f"\nnot converged to md.target_rel_err: T = {not_conv}")
+    (outdir / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

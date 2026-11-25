@@ -132,6 +132,13 @@ the bottleneck.
 `md.budget_hours` sets the upper limit; `04_benchmark_plan.py` measures the
 speed of the chosen model on the actual cells and divides the budget.
 
+## Cross-check with a second potential
+
+`config_crosscheck.yaml` repeats the key temperatures with SevenNet in
+`runs_crosscheck/`, starting from the same structure. Agreement of the
+core/bulk ratio between two architectures is the main test that the result
+is not an artefact of one potential.
+
 ## Outputs (`runs/`)
 
 ```
@@ -140,7 +147,7 @@ bulk/         bulk.json (lattice, elastic tensor, moduli)
 gsfe/         gamma_<hkl>.npz, gsfe_summary.json
 dislocation/  perfect.extxyz, unrelaxed.extxyz, relaxed.extxyz, dislocation.json
 md/           <system>_T<T>/frames_*.npz, meta.json, md.log
-results/      T<T>.json, summary.json, summary.csv
+results/      T<T>.json, summary.json, summary.csv, summary.txt
 figures/      arrhenius.png, core_bulk_ratio.png, li_density_profile.png, gsfe_surfaces.png
 logs/         one log per MD run when started from run_all.py
 ```

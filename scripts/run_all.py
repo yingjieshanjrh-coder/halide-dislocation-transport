@@ -117,6 +117,7 @@ def main():
     if any(str(T) not in te for T in cfg["md"]["temperatures"]):
         run("05_thermal_expansion.py", args.config, log=log)
 
+    failed = []
     if not args.skip_md:
         temps = cfg["md"]["temperatures"]
         tk = [str(int(T)) if float(T).is_integer() else str(T) for T in temps]
@@ -147,6 +148,8 @@ def main():
 
     run("07_analyze.py", args.config, log=log)
     run("08_plot.py", args.config, log=log)
+    if not args.skip_md and failed:
+        sys.exit(2)  # lets windows/run.ps1 try again; finished runs are skipped
 
 
 if __name__ == "__main__":

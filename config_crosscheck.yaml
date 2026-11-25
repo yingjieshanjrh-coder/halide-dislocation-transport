@@ -1,0 +1,55 @@
+# Cross-check with a second universal potential (different architecture).
+# Same structure, Burgers vector and analysis; separate output folder.
+#   pip install sevenn
+#   python scripts/run_all.py --config config_crosscheck.yaml
+# Compare runs_crosscheck/results/summary.txt with runs/results/summary.txt.
+
+paths:
+  runs: runs_crosscheck
+
+system:
+  formula: Li3InCl6
+  structure: runs/structures/bulk_input.vasp   # same starting structure as the main run
+  mobile: Li
+  anion: Cl
+
+calculator:
+  type: sevennet
+  model: 7net-0
+  device: cuda
+  default_dtype: float32
+  gpu_memory_fraction: 0.6
+
+dislocation:
+  burgers: [1, 1, 0]
+  fmax: 0.025
+  cross_section: 40.0
+  bulk_cross_section: 20.0
+  min_line_length: 10.0
+
+md:
+  temperatures: [425, 450]   # where the main run shows the core effect
+  timestep_fs: auto
+  equil_ps: 5.0
+  sample_every_fs: 200.0
+  budget_hours: 12.0
+  jobs: 1
+  min_ps: 150.0
+  bulk_min_ps: 75.0
+  max_ps: 1000.0
+  adaptive: true
+  check_every_ps: 25.0
+  target_rel_err: 0.15
+
+thermal_expansion:
+  enabled: true
+  scales: [1.0, 1.02, 1.04]
+  step: 0.02
+  equil_ps: 1.0
+  sample_ps: 3.0
+
+analysis:
+  shell_edges: [0.0, 4.0, 7.0, 10.0, 1.0e+9]
+  lags_ps: [2.0, 4.0, 6.0, 8.0, 10.0]
+  window_ps: 5.0
+  min_core_separation: 20.0
