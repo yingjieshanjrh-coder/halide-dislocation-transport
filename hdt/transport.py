@@ -111,7 +111,7 @@ def shell_block_sums(dz2, r0, origin_frames, edges, n_blocks, n_frames):
     """
     ns = len(edges) - 1
     block = np.minimum((np.asarray(origin_frames) * n_blocks) // n_frames, n_blocks - 1)
-    shell = np.digitize(r0, np.asarray(edges)[1:-1])
+    shell = np.digitize(r0, np.asarray(edges, dtype=float)[1:-1])
     idx = (block[:, None] * ns + shell).ravel()
     sums = np.bincount(idx, weights=dz2.ravel(), minlength=n_blocks * ns).reshape(n_blocks, ns)
     cnts = np.bincount(idx, minlength=n_blocks * ns).reshape(n_blocks, ns)

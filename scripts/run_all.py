@@ -129,6 +129,10 @@ def main():
 
         failed = run_md_pool(tasks, args.config, jobs, logdir, log, ready=ready)
         if failed:
+            # one retry: runs resume from their last checkpoint
+            log(f"retrying {len(failed)} failed MD run(s) once")
+            failed = run_md_pool(failed, args.config, jobs, logdir, log, ready=ready)
+        if failed:
             log(f"{len(failed)} MD run(s) failed: {failed}")
 
     run("07_analyze.py", args.config, log=log)

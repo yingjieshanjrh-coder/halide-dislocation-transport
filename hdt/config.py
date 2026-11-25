@@ -43,10 +43,29 @@ def _merge(base, extra):
     return out
 
 
+def _to_number(v):
+    # PyYAML reads 1.0e9 (no sign in the exponent) as a string
+    if isinstance(v, str):
+        try:
+            return float(v)
+        except ValueError:
+            return v
+    if isinstance(v, list):
+        return [_to_number(x) for x in v]
+    return v
+
+
+NUMERIC_LISTS = [("analysis", "shell_edges"), ("analysis", "lags_ps"), ("analysis", "bulk_fit_ps"),
+                 ("md", "temperatures"), ("thermal_expansion", "scales")]
+
+
 def load_config(path="config.yaml"):
     p = Path(path)
     user = yaml.safe_load(p.read_text()) if p.exists() else {}
-    return _merge(DEFAULTS, user)
+    cfg = _merge(DEFAULTS, user)
+    for sec, key in NUMERIC_LISTS:
+        cfg[sec][key] = _to_number(cfg[sec][key])
+    return cfg
 
 
 def timestep(cfg):

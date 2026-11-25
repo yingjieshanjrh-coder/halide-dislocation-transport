@@ -108,3 +108,10 @@ def test_scheduler_order_and_failure(tmp_path, monkeypatch):
         assert lines.index(f"end bulk {T}") < lines.index(f"start dislocation {T}")
     assert failed == [("bulk", "500")]
     assert sum(l.startswith("start") for l in lines) == 4
+
+
+def test_config_reads_exponent_without_sign(tmp_path):
+    from hdt.config import load_config
+    f = tmp_path / "c.yaml"
+    f.write_text("analysis:\n  shell_edges: [0.0, 4.0, 1.0e9]\n")
+    assert load_config(f)["analysis"]["shell_edges"] == [0.0, 4.0, 1.0e9]

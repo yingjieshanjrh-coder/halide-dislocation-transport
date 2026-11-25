@@ -58,7 +58,7 @@ thermal_expansion:
   sample_ps: 3.0
 
 analysis:
-  shell_edges: [0.0, 4.0, 7.0, 10.0, 1.0e9]
+  shell_edges: [0.0, 4.0, 7.0, 10.0, 1.0e+9]
   lags_ps: [2.0, 4.0, 6.0, 8.0, 10.0]
   window_ps: 5.0
 

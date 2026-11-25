@@ -115,9 +115,22 @@ def main():
     writer = FrameWriter(atoms, out, block // every, start_index=state["chunk_index"])
     dyn.attach(MDLogger(dyn, atoms, str(out / "md.log"), header=(done == 0), peratom=True, mode="a"),
                interval=1000)
+    def converged_now():
+        meta, pos = load_run(out)
+        res = analyze(meta, pos, cfg, csp_threshold=thr, light=True)
+        return relative_error(res)
+
+    rel = float("inf")
+    if adaptive and done >= min_steps:
+        # resumed run: it may already have converged before it was interrupted
+        rel = converged_now()
+        print(f"resumed at {done * dt / 1000:.0f} ps, rel. error {rel:.2f}", flush=True)
+        if rel <= md["target_rel_err"]:
+            (out / "DONE").write_text(json.dumps({"steps": done, "ps": done * dt / 1000, "rel_err": rel}))
+            return
+
     t0 = time.time()
     start = done
-    rel = float("inf")
     while done < steps:
         for _ in range(block // every):
             dyn.run(every)
@@ -129,9 +142,7 @@ def main():
         rate = len(atoms) * (done - start) / max(time.time() - t0, 1e-9)
         msg = f"{args.system} T={T:g} K: {done * dt / 1000:.0f}/{steps * dt / 1000:.0f} ps, {rate:.2e} atom-steps/s"
         if adaptive and done >= min_steps:
-            meta, pos = load_run(out)
-            res = analyze(meta, pos, cfg, csp_threshold=thr, light=True)
-            rel = relative_error(res)
+            rel = converged_now()
             msg += f", rel. error {rel:.2f}"
             if rel <= md["target_rel_err"]:
                 print(msg + " -> converged", flush=True)
