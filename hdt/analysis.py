@@ -73,7 +73,8 @@ def analyze(meta, pos, cfg, csp_threshold=None, light=False):
         res["too_short"] = True
         return res
     lag_ps = np.array(lags) * dtp
-    nb = max(1, int(min(an["n_blocks"], (F * dtp) // (3 * lag_ps[-1]))))
+    # blocks of at least 2.5x the longest lag; two or more are needed for an error bar
+    nb = max(1, int(min(an["n_blocks"], (F * dtp) // (2.5 * lag_ps[-1]))))
     stride = max(1, int(round(an["origin_stride_ps"] / dtp)))
     origins = np.arange(0, F - lags[-1], stride)
 
@@ -159,7 +160,8 @@ def analyze(meta, pos, cfg, csp_threshold=None, light=False):
 
 def relative_error(res):
     """Relative standard error of the quantity that decides convergence of a run."""
-    if "D_axial_A2ps" not in res:
+    # an error bar from fewer than three blocks is too noisy to stop a run on
+    if "D_axial_A2ps" not in res or res.get("n_blocks", 0) < 3:
         return float("inf")
     D, e = res["D_axial_A2ps"][0], res["D_axial_err"][0]
     if not (np.isfinite(D) and np.isfinite(e)) or D <= 0:
