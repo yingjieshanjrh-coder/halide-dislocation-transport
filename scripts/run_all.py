@@ -112,15 +112,25 @@ def main():
         run("04_benchmark_plan.py", args.config, "--jobs", jobs, log=log)
     # the benchmark falls back to one process when concurrency does not pay off
     jobs = min(jobs, json.loads(plan_f.read_text()).get("jobs", jobs))
-    if not (R / "thermal_expansion.json").exists():
+    te_f = R / "thermal_expansion.json"
+    te = json.loads(te_f.read_text()) if te_f.exists() else {}
+    if any(str(T) not in te for T in cfg["md"]["temperatures"]):
         run("05_thermal_expansion.py", args.config, log=log)
 
     if not args.skip_md:
         temps = cfg["md"]["temperatures"]
         tk = [str(int(T)) if float(T).is_integer() else str(T) for T in temps]
         # references first; within each group, lowest temperature first (slowest to converge)
+        def finished(s, t):
+            f = R / "md" / f"{s}_T{t}" / "DONE"
+            if not f.exists():
+                return False
+            ps = json.loads(f.read_text() or "{}").get("ps", float("inf"))
+            # a raised md.min_ps reopens dislocation runs that stopped earlier
+            return s == "bulk" or ps >= cfg["md"]["min_ps"] - 1e-6
+
         tasks = [(s, t) for s in ("bulk", "dislocation") for t in sorted(tk, key=float)
-                 if not (R / "md" / f"{s}_T{t}" / "DONE").exists()]
+                 if not finished(s, t)]
 
         def ready(task, busy):
             # a dislocation run waits until the reference run at the same T is no longer busy

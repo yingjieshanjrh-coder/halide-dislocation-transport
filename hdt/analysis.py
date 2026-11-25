@@ -101,6 +101,10 @@ def analyze(meta, pos, cfg, csp_threshold=None, light=False):
         cores_f = cores_f[:F]
         edges = list(an["shell_edges"])
         r_all = tr.distance_to_cores(pli[:, :, :2], cores_f, A)
+        imgs9 = np.array([[i, j] for i in (-1, 0, 1) for j in (-1, 0, 1)]) @ A
+        sep_f = np.min(np.linalg.norm((cores_f[:, 1] - cores_f[:, 0])[:, None, :] + imgs9[None], axis=2),
+                       axis=1)
+        good_frame = sep_f >= float(an.get("min_core_separation", 0.0))
 
         steps = np.array([[np.linalg.norm(min_image_2d(track[w + 1][k] - track[w][k], A))
                            for k in range(track.shape[1])] for w in range(len(track) - 1)])
@@ -128,12 +132,25 @@ def analyze(meta, pos, cfg, csp_threshold=None, light=False):
     nbr = nbr_coarse[np.minimum(origins // ns_frames, len(nb_frames) - 1)]
     zli, zan = pli[..., 2], pan[..., 2]
     sums, cnts = [], []
+    used_frac = []
     for L in lags:
         dz, used = tr.local_frame_dz(zli, zan, nbr, origins, L)
-        s, c = tr.shell_block_sums(dz ** 2, r_all[origins[used]], origins[used], edges, nb, F)
+        o = origins[used]
+        if not is_bulk:
+            # keep only windows in which the two cores stay far enough apart
+            # that the radial shells around them do not overlap
+            bad = np.concatenate([[0], np.cumsum(~good_frame)])
+            keep = (bad[o + L + 1] - bad[o]) == 0
+            dz, o = dz[keep], o[keep]
+            used_frac.append(float(keep.mean()) if len(keep) else 0.0)
+        s, c = tr.shell_block_sums(dz ** 2, r_all[o], o, edges, nb, F)
         sums.append(s)
         cnts.append(c)
     D, err, msd, cnt = tr.block_diffusion(np.array(sums), np.array(cnts), lag_ps, an["min_samples"])
+    if used_frac:
+        res["min_core_separation"] = float(an.get("min_core_separation", 0.0))
+        res["origins_used_fraction"] = used_frac
+        res["core_separation_track"] = sep_f[::W].tolist()
     res.update({"lags_ps": lag_ps.tolist(), "n_blocks": nb,
                 "D_axial_A2ps": D.tolist(), "D_axial_err": err.tolist(),
                 "msd_axial": msd.T.tolist(), "samples": cnt.T.tolist()})

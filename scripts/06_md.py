@@ -55,9 +55,15 @@ def main():
     md = cfg["md"]
     T = args.T
     out = runs_dir(cfg, "md", f"{args.system}_T{tkey(T)}")
+    min_ps = md["bulk_min_ps"] if args.system == "bulk" else md["min_ps"]
     if (out / "DONE").exists():
-        print("already finished")
-        return
+        info = json.loads((out / "DONE").read_text() or "{}")
+        if info.get("ps", float("inf")) >= min_ps - 1e-6:
+            print("already finished")
+            return
+        # md.min_ps was raised after this run finished: extend it from its checkpoint
+        print(f"extending finished run ({info.get('ps')} ps) to at least {min_ps:g} ps")
+        (out / "DONE").unlink()
 
     atoms = dislocation_cell(cfg) if args.system == "dislocation" else reference_cell(cfg)
 
@@ -70,7 +76,7 @@ def main():
     every = max(1, int(round(md["sample_every_fs"] / dt)))
     block = every * max(1, int(round(md["check_every_ps"] * 1000 / (every * dt))))
     steps = int(np.ceil(steps / block) * block)
-    min_steps = int(md["min_ps"] * 1000 / dt)
+    min_steps = int(min_ps * 1000 / dt)
     adaptive = md.get("adaptive", True) and not args.no_adaptive
 
     scale = scale_for(cfg, T)

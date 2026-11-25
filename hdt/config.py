@@ -18,7 +18,7 @@ DEFAULTS = {
                     "core_offset": [0.013, 0.021], "image_sum": 6, "fmax": 0.02, "steps": 3000},
     "md": {"temperatures": [400, 450, 500, 550, 600], "timestep_fs": 1.0, "taut_fs": 100.0,
            "equil_ps": 10.0, "sample_every_fs": 200.0, "chunk_frames": 500,
-           "budget_hours": 20.0, "round_ps": 50.0, "min_ps": 100.0, "max_ps": 1000.0,
+           "budget_hours": 20.0, "round_ps": 50.0, "min_ps": 100.0, "bulk_min_ps": 100.0, "max_ps": 1000.0,
            "bulk_time_ratio": 0.5, "target_rel_err": 0.15, "adaptive": True,
            "check_every_ps": 25.0, "jobs": 1},
     "thermal_expansion": {"enabled": True, "scales": [1.0, 1.008, 1.016, 1.024], "equil_ps": 2.0,
@@ -27,7 +27,8 @@ DEFAULTS = {
     "analysis": {"shell_edges": [0.0, 4.0, 7.0, 10.0, 1.0e9], "lags_ps": [2.0, 4.0, 6.0, 8.0, 10.0],
                  "window_ps": 5.0, "csp_percentile": 99.9, "r_track": 8.0,
                  "bulk_fit_ps": [5.0, 50.0], "min_samples": 200, "density_bin": 0.5,
-                 "neighbors": 8, "origin_stride_ps": 0.4, "neighbor_stride_ps": 2.0, "n_blocks": 4},
+                 "neighbors": 8, "origin_stride_ps": 0.4, "neighbor_stride_ps": 2.0,
+                 "min_core_separation": 20.0, "n_blocks": 4},
     "benchmark": {"models": []},
     "auto_dt": {"candidate": 2.0, "max_drift": 0.5, "ps": 2.0},
 }

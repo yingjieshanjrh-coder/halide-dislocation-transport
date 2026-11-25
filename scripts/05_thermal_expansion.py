@@ -15,7 +15,7 @@ from ase.io import read
 
 from hdt.atomistic import mean_pressure_gpa
 from hdt.calculators import get_calculator
-from hdt.config import timestep, load_config, runs_dir, save_json
+from hdt.config import timestep, load_config, load_json, runs_dir, save_json
 
 
 def main():
@@ -40,8 +40,11 @@ def main():
     ns = int(te["sample_ps"] * 1000 / dt)
     print(f"bulk cell repeated {rep.tolist()} -> {len(small)} atoms")
 
-    res = {}
+    out_f = runs_dir(cfg) / "thermal_expansion.json"
+    res = load_json(out_f) if out_f.exists() else {}
     for T in md["temperatures"]:
+        if str(T) in res and not res[str(T)].get("disabled"):
+            continue  # already computed in an earlier run
         pts = []
 
         def measure(sc):
@@ -72,7 +75,8 @@ def main():
             print(f"  warning: linear expansion above {100 * (te['warn_scale'] - 1):.1f} %; the "
                   "potential is likely too soft. Compare with a second model or set "
                   "thermal_expansion.enabled: false to run at the 0 K lattice.")
-    save_json(res, runs_dir(cfg) / "thermal_expansion.json")
+        save_json(res, out_f)  # after every temperature, so an interruption loses little
+    save_json(res, out_f)
 
 
 if __name__ == "__main__":
