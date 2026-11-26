@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--tag", help="replica name; output in runs/dislocation_<tag>")
     ap.add_argument("--offset", type=float, nargs=2, help="fractional core offset (overrides config)")
     ap.add_argument("--dtype", help="relaxation precision (default relax.dtype)")
+    ap.add_argument("--steps", type=int, help="maximum relaxation steps (default dislocation.steps)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     dc = cfg["dislocation"]
@@ -63,7 +64,8 @@ def main():
     print(f"boundary tilt {np.round(tinfo['tilt'], 3)} A (spread {np.round(tinfo['tilt_spread'], 3)})")
     write(out / "unrelaxed.extxyz", disl)
     disl.calc = calc
-    ok = relax(disl, fmax=dc["fmax"], steps=dc["steps"], cell=True, logfile=str(out / "relax.log"))
+    ok = relax(disl, fmax=dc["fmax"], steps=args.steps or dc["steps"], cell=True,
+               logfile=str(out / "relax.log"))
     e_disl = disl.get_potential_energy()
 
     anion = cfg["system"]["anion"]

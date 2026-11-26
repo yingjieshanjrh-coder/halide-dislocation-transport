@@ -57,7 +57,13 @@ def main():
     T = args.T
     name = f"{args.system}-{args.tag}" if args.tag else args.system
     out = runs_dir(cfg, "md", f"{name}_T{tkey(T)}")
-    min_ps = md["bulk_min_ps"] if args.system == "bulk" else md["min_ps"]
+    rep = cfg.get("replicas") or {}
+    if args.system == "bulk":
+        min_ps = md["bulk_min_ps"]
+    elif args.tag:
+        min_ps = rep.get("min_ps", md["min_ps"])
+    else:
+        min_ps = md["min_ps"]
     if (out / "DONE").exists():
         info = json.loads((out / "DONE").read_text() or "{}")
         if info.get("ps", float("inf")) >= min_ps - 1e-6:
@@ -74,6 +80,8 @@ def main():
     dt = timestep(cfg)
     steps = args.steps or plan.get("production_steps", {}).get(args.system) \
         or int(md["max_ps"] * 1000 / dt)
+    if args.tag and rep.get("max_ps"):
+        steps = int(rep["max_ps"] * 1000 / dt)
     eq_steps = plan.get("equil_steps", int(md["equil_ps"] * 1000 / dt))
     every = max(1, int(round(md["sample_every_fs"] / dt)))
     block = every * max(1, int(round(md["check_every_ps"] * 1000 / (every * dt))))

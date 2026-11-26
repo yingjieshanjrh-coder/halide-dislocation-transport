@@ -148,9 +148,11 @@ def main():
             for r in rep["runs"]:
                 if not (R / f"dislocation_{r['tag']}" / "dislocation.json").exists():
                     run("03_build_dislocation.py", args.config, "--tag", r["tag"], "--offset",
-                        *r["offset"], "--dtype", rep.get("relax_dtype", "float32"), log=log)
+                        *r["offset"], "--dtype", rep.get("relax_dtype", "float32"),
+                        "--steps", rep.get("relax_steps", 1000), log=log)
                 f = R / "md" / f"dislocation-{r['tag']}_T{rt}" / "DONE"
-                if not f.exists() or json.loads(f.read_text() or "{}").get("ps", 0) < cfg["md"]["min_ps"] - 1e-6:
+                rmin = rep.get("min_ps", cfg["md"]["min_ps"])
+                if not f.exists() or json.loads(f.read_text() or "{}").get("ps", 0) < rmin - 1e-6:
                     tasks.append(("dislocation", rt, r["tag"]))
 
         failed = run_md_pool(tasks, args.config, jobs, logdir, log, ready=ready)

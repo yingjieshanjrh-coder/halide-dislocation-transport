@@ -73,7 +73,10 @@ benchmark:               # compared by `04_benchmark_plan.py --models`
 
 replicas:                # independent runs at one temperature, cores started elsewhere
   temperature: 450
-  relax_dtype: float32   # ~10 min per structure instead of ~70 min in float64
+  relax_dtype: float32   # ~3 min per structure instead of ~70 min in float64
+  relax_steps: 1000      # MD equilibration removes what is left
+  min_ps: 100.0          # the spread between replicas, not each run's precision, sets the error
+  max_ps: 125.0
   runs:
     - {tag: r1, offset: [0.138, 0.021]}   # cores shifted ~5.7 A along a1
     - {tag: r2, offset: [0.013, 0.083]}   # shifted ~2.3 A across the layers
