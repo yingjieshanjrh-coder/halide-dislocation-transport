@@ -48,7 +48,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--cif", help="use this structure instead of querying the Materials Project")
-    ap.add_argument("--spacegroup", default="C2/m")
+    ap.add_argument("--spacegroup", help="preferred space group (default system.spacegroup)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     out = runs_dir(cfg, "structures")
@@ -58,7 +58,8 @@ def main():
         atoms = read(src)
         meta = {"source": str(src)}
     else:
-        atoms, meta = from_mp(cfg["system"]["formula"], args.spacegroup)
+        atoms, meta = from_mp(cfg["system"]["formula"],
+                              args.spacegroup or cfg["system"].get("spacegroup"))
 
     formula = atoms.get_chemical_formula(mode="reduce")
     meta.update({"formula": formula, "natoms": len(atoms)})

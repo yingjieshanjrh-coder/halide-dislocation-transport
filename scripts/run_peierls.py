@@ -1,0 +1,109 @@
+"""Peierls barriers of the basal screw dislocation for several halides, then a comparison table.
+
+    python scripts/run_peierls.py                     # config.yaml, config_Li3YCl6.yaml, config_Li2ZrCl6.yaml
+    python scripts/run_peierls.py --configs config_Li3YCl6.yaml
+
+Finished steps are skipped. Writes runs/peierls_comparison.{json,txt}.
+"""
+
+import argparse
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import numpy as np
+
+from hdt.config import load_config, load_json, runs_dir, save_json
+
+DEFAULT = ["config.yaml", "config_Li3YCl6.yaml", "config_Li2ZrCl6.yaml"]
+
+
+def step(script, cfg_path, log):
+    cmd = [sys.executable, "-u", str(ROOT / "scripts" / script), "--config", cfg_path]
+    t0 = time.time()
+    log(" ".join(cmd[2:]))
+    r = subprocess.run(cmd)
+    log(f"    {'finished' if r.returncode == 0 else 'FAILED'} in {(time.time() - t0) / 60:.1f} min")
+    return r.returncode == 0
+
+
+def gamma_us_along(gsfe, b_idx):
+    """Unstable stacking-fault energy on the basal plane along +/- b, if it was computed."""
+    for p in gsfe.get("planes", []):
+        if p["hkl"] != [0, 0, 1]:
+            continue
+        for path in p["paths"]:
+            if path["b_idx"] in (list(b_idx), [-x for x in b_idx]):
+                return path["gamma_us"]
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--configs", nargs="*", default=DEFAULT)
+    args = ap.parse_args()
+    logf = open(ROOT / "runs_peierls.log", "a", encoding="utf-8")
+
+    def log(msg):
+        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
+        print(line, flush=True)
+        logf.write(line + "\n")
+        logf.flush()
+
+    rows = []
+    for c in args.configs:
+        if not (ROOT / c).exists():
+            log(f"skipping {c}: not found")
+            continue
+        cfg = load_config(ROOT / c)
+        R = runs_dir(cfg)
+        ok = True
+        if not (R / "structures" / "bulk_input.vasp").exists():
+            ok = step("00_fetch_structure.py", c, log)
+        if ok and not (R / "bulk" / "bulk.json").exists():
+            ok = step("01_relax_bulk.py", c, log)
+        if ok and not (R / "gsfe" / "gsfe_summary.json").exists():
+            ok = step("02_gsfe.py", c, log)   # basal descriptor; failure does not stop the barrier
+            ok = True
+        if ok and not (R / "peierls" / "peierls.json").exists():
+            ok = step("10_peierls.py", c, log)
+        if not ok:
+            log(f"{cfg['system']['formula']}: stopped, see the messages above")
+            continue
+
+        p = load_json(R / "peierls" / "peierls.json")
+        b = load_json(R / "bulk" / "bulk.json")
+        g = load_json(R / "gsfe" / "gsfe_summary.json") if (R / "gsfe" / "gsfe_summary.json").exists() else {}
+        m = b["moduli_GPa"]
+        rows.append({
+            "formula": p["formula"], "b_idx": p["b_idx"], "b_length": p["b_length"],
+            "glide_period": p["glide_period"], "barrier_meV_per_A": p["barrier_meV_per_A"],
+            "peierls_stress_GPa": p["peierls_stress_GPa"], "neb_converged": p["neb_converged"],
+            "core_shift_along_g": p["core_shift_along_g"],
+            "gamma_us_basal_J_m2": gamma_us_along(g, p["b_idx"]),
+            "K_H_GPa": m["K_H"], "G_H_GPa": m["G_H"], "pugh_K_over_G": m["K_H"] / m["G_H"],
+        })
+
+    if not rows:
+        return
+    save_json(rows, ROOT / "runs" / "peierls_comparison.json")
+    lines = [f"{'material':10s} {'|b| A':>6s} {'period':>7s} {'barrier':>9s} {'tau_P':>8s} "
+             f"{'g_us':>7s} {'K/G':>5s}",
+             f"{'':10s} {'':>6s} {'A':>7s} {'meV/A':>9s} {'MPa':>8s} {'J/m2':>7s} {'':>5s}"]
+    for r in rows:
+        gus = f"{r['gamma_us_basal_J_m2']:.3f}" if r["gamma_us_basal_J_m2"] is not None else "-"
+        lines.append(f"{r['formula']:10s} {r['b_length']:6.2f} {r['glide_period']:7.2f} "
+                     f"{r['barrier_meV_per_A']:9.2f} {1000 * r['peierls_stress_GPa']:8.0f} "
+                     f"{gus:>7s} {r['pugh_K_over_G']:5.2f}"
+                     + ("" if r["neb_converged"] else "  (band not fully converged)"))
+    text = "\n".join(lines)
+    (ROOT / "runs" / "peierls_comparison.txt").write_text(text + "\n", encoding="utf-8")
+    log("\n" + text)
+
+
+if __name__ == "__main__":
+    main()

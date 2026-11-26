@@ -71,6 +71,10 @@ benchmark:               # compared by `04_benchmark_plan.py --models`
     - {type: mace, model: medium-mpa-0, enable_cueq: true}
     - {type: sevennet, model: 7net-0}
 
+peierls:                 # 10_peierls.py: screw dislocation gliding between cation layers
+  plane: [0, 0, 1]
+  burgers: [1, 1, 0]     # same dislocation as in the MD
+
 replicas:                # independent runs at one temperature, cores started elsewhere
   temperature: 450
   relax_dtype: float32   # ~3 min per structure instead of ~70 min in float64

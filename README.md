@@ -141,6 +141,20 @@ other positions in the crystal (`03_build_dislocation.py --tag`), runs them
 at one temperature, and `07_analyze.py` reports the mean core/bulk ratio with
 the standard error over all runs at that temperature.
 
+## Peierls barriers across halides
+
+`scripts/10_peierls.py` moves both dislocations of the quadrupole by one
+Peierls period along the glide direction and computes the barrier with a
+climbing-image elastic band (fixed cell, endpoints relaxed). The default is a
+screw dislocation gliding on the basal (001) plane, between the cation layers.
+`scripts/run_peierls.py` runs it for `config.yaml`, `config_Li3YCl6.yaml` and
+`config_Li2ZrCl6.yaml` (structures from the Materials Project) and writes
+`runs/peierls_comparison.txt` with the barrier, Peierls stress, basal
+unstable stacking-fault energy and Pugh ratio. On Windows: `start_peierls.bat`.
+
+The Materials Project key is read from `MP_API_KEY` or from `mp_api_key.txt`
+in the project folder (ignored by git).
+
 ## Cross-check with a second potential
 
 `config_crosscheck.yaml` repeats the key temperatures with SevenNet in

@@ -31,6 +31,8 @@ DEFAULTS = {
                  "min_core_separation": 20.0, "n_blocks": 4},
     "benchmark": {"models": []},
     "auto_dt": {"candidate": 2.0, "max_drift": 0.5, "ps": 2.0},
+    "peierls": {"plane": [0, 0, 1], "burgers": "shortest", "images": 5, "dtype": "float64",
+                "fmax_endpoints": 0.02, "steps_endpoints": 1500, "fmax_neb": 0.05, "steps_neb": 300},
 }
 
 

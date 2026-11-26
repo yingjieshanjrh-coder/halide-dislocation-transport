@@ -1,0 +1,32 @@
+# Peierls barrier of the basal screw dislocation in Li3YCl6 (run by scripts/run_peierls.py).
+paths:
+  runs: runs_Li3YCl6
+
+system:
+  formula: Li3YCl6
+  spacegroup: P-3m1      # lowest-energy entry is used if this one is not in the database
+  mobile: Li
+  anion: Cl
+
+calculator:
+  type: mace
+  model: medium-mpa-0
+  device: cuda
+  default_dtype: float32
+  gpu_memory_fraction: 0.6
+
+relax: {fmax: 0.01, steps: 2000, dtype: float64}
+
+gsfe:
+  planes: [[0, 0, 1]]    # basal plane only: the descriptor compared across materials
+  grid: 6
+  min_thickness: 16.0
+
+dislocation:
+  burgers: auto
+  cross_section: 40.0
+  min_line_length: 10.0
+
+peierls:
+  plane: [0, 0, 1]
+  burgers: shortest      # shortest lattice vector in the basal plane
