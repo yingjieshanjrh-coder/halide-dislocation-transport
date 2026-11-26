@@ -15,7 +15,7 @@ import numpy as np
 
 from hdt import transport as tr
 from hdt.analysis import analyze, load_run
-from hdt.config import load_config, runs_dir, save_json
+from hdt.config import load_config, load_json, runs_dir, save_json
 
 
 def tkey(T):
@@ -108,10 +108,44 @@ def main():
         say("no MD output found")
         return
 
+    # replicas: independent runs at one temperature with the cores started elsewhere;
+    # their spread is the honest uncertainty of a single run
+    replicas = {}
+    for row in rows:
+        tk = tkey(row["T"])
+        dirs = sorted(mdroot.glob(f"dislocation-*_T{tk}"))
+        if not dirs or "D_bulk_axial" not in row:
+            continue
+        thr = None
+        tf = outdir / f"T{tk}.json"
+        if tf.exists():
+            thr = load_json(tf).get("bulk", {}).get("csp_threshold")
+        ratios = []
+        if "ratio_core_bulk" in row and np.isfinite(row["ratio_core_bulk"]):
+            ratios.append(("main", row["ratio_core_bulk"], row["D_shell0"]))
+        for d in dirs:
+            meta, pos = load_run(d)
+            if pos is None:
+                continue
+            res = analyze(meta, pos, cfg, csp_threshold=thr)
+            save_json(res, outdir / f"{d.name}.json")
+            if "D_axial_A2ps" in res:
+                Dc = res["D_axial_A2ps"][0]
+                ratios.append((d.name.split("_T")[0].split("-", 1)[1], Dc / row["D_bulk_axial"], Dc))
+        if len(ratios) >= 2:
+            v = np.array([r[1] for r in ratios])
+            replicas[tk] = {"runs": [{"name": n, "ratio": r, "D_core": dc} for n, r, dc in ratios],
+                            "mean": float(v.mean()), "std": float(v.std(ddof=1)),
+                            "sem": float(v.std(ddof=1) / np.sqrt(len(v))), "n": len(v)}
+            say(f"\nreplicas at {tk} K: " + ", ".join(f"{n} {r:.2f}" for n, r, _ in ratios))
+            say(f"  core/bulk = {v.mean():.2f} +/- {v.std(ddof=1) / np.sqrt(len(v)):.2f} (sem), "
+                f"spread {v.std(ddof=1):.2f}, n = {len(v)}")
+
     Ts = np.array([r["T"] for r in rows], float)
     keys = sorted({k for r in rows for k in r if k.startswith("D_") and not k.endswith("_err")})
     series = {k: tr.arrhenius(Ts, np.array([r.get(k, np.nan) for r in rows], float)) for k in keys}
-    save_json({"rows": rows, "arrhenius": series, "units": {"D": "A^2/ps", "Ea": "eV"}},
+    save_json({"rows": rows, "arrhenius": series, "replicas": replicas,
+               "units": {"D": "A^2/ps", "Ea": "eV"}},
               outdir / "summary.json")
 
     cols = ["T"]

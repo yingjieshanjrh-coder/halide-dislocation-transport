@@ -1,4 +1,11 @@
-"""Build and relax a periodic quadrupole of screw dislocations, plus a matching perfect cell."""
+"""Build and relax a periodic quadrupole of screw dislocations, plus a matching perfect cell.
+
+    python scripts/03_build_dislocation.py                       # main structure
+    python scripts/03_build_dislocation.py --tag r1 --offset 0.138 0.021 --dtype float32
+
+With --tag the structure goes to runs/dislocation_<tag>/ (a replica with the
+cores placed elsewhere in the crystal); the perfect cells are not rebuilt.
+"""
 
 import argparse
 import sys
@@ -18,10 +25,14 @@ from hdt.structure_metrics import centrosymmetry, locate_cores
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config.yaml")
+    ap.add_argument("--tag", help="replica name; output in runs/dislocation_<tag>")
+    ap.add_argument("--offset", type=float, nargs=2, help="fractional core offset (overrides config)")
+    ap.add_argument("--dtype", help="relaxation precision (default relax.dtype)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     dc = cfg["dislocation"]
-    out = runs_dir(cfg, "dislocation")
+    out = runs_dir(cfg, f"dislocation_{args.tag}" if args.tag else "dislocation")
+    offset = args.offset if args.offset else dc["core_offset"]
     bulk = read(runs_dir(cfg, "structures") / "bulk_relaxed.vasp")
 
     if dc["burgers"] == "auto":
@@ -34,18 +45,21 @@ def main():
     perfect, info = oriented_supercell(bulk, b_idx, dc["cross_section"], dc["min_line_length"])
     print(f"b = {b_idx.tolist()} ({b_len:.3f} A); supercell {info['repeats']} -> {len(perfect)} atoms")
 
-    calc = get_calculator(cfg, dtype=cfg["relax"]["dtype"])
+    calc = get_calculator(cfg, dtype=args.dtype or cfg["relax"]["dtype"])
     perfect.calc = calc
     e_perfect = perfect.get_potential_energy()
     write(out / "perfect.extxyz", perfect)
 
-    # smaller defect-free cell with the same orientation, used as the MD reference
-    small, sinfo = oriented_supercell(bulk, b_idx, dc["bulk_cross_section"], dc["min_line_length"])
-    small.info["b_length"] = b_len
-    write(out / "perfect_small.extxyz", small)
-    print(f"reference cell for bulk MD: {sinfo['repeats']} -> {len(small)} atoms")
+    if args.tag:
+        small, sinfo = None, {"P": None}
+    else:
+        # smaller defect-free cell with the same orientation, used as the MD reference
+        small, sinfo = oriented_supercell(bulk, b_idx, dc["bulk_cross_section"], dc["min_line_length"])
+        small.info["b_length"] = b_len
+        write(out / "perfect_small.extxyz", small)
+        print(f"reference cell for bulk MD: {sinfo['repeats']} -> {len(small)} atoms")
 
-    disl, cores0, tinfo = insert_screw_quadrupole(perfect, b_len, dc["core_offset"], dc["image_sum"])
+    disl, cores0, tinfo = insert_screw_quadrupole(perfect, b_len, offset, dc["image_sum"])
     print(f"boundary tilt {np.round(tinfo['tilt'], 3)} A (spread {np.round(tinfo['tilt_spread'], 3)})")
     write(out / "unrelaxed.extxyz", disl)
     disl.calc = calc
@@ -65,7 +79,9 @@ def main():
     disl.info["cores_xy"] = cores.ravel().tolist()
     disl.info["b_length"] = b_len
     write(out / "relaxed.extxyz", disl)
-    res = {**info, "b_length": b_len, "natoms_reference": len(small), "reference_P": sinfo["P"], "natoms": len(disl), "relax_converged": ok,
+    res = {**info, "b_length": b_len, "core_offset": list(offset), "tag": args.tag,
+           "natoms_reference": len(small) if small is not None else None,
+           "reference_P": sinfo["P"], "natoms": len(disl), "relax_converged": ok,
            "line_length": float(disl.cell.lengths()[2]),
            "core_guess_xy": cores0.tolist(), "cores_xy": cores.tolist(),
            "core_atoms_flagged": counts.tolist(), "csp_threshold": float(thr),

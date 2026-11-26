@@ -44,7 +44,7 @@ def run(script, cfg_path, *extra, log):
 
 
 def run_md_pool(tasks, cfg_path, jobs, logdir, log, ready=lambda task, busy: True):
-    """Run (system, T) MD tasks with at most ``jobs`` processes alive.
+    """Run MD tasks (system, T[, tag]) with at most ``jobs`` processes alive.
 
     ``ready(task, busy)`` decides whether a pending task may start now; ``busy``
     holds the tasks that are running or still waiting. If nothing is running
@@ -55,33 +55,35 @@ def run_md_pool(tasks, cfg_path, jobs, logdir, log, ready=lambda task, busy: Tru
     failed = []
     while pending or active:
         while len(active) < jobs:
-            busy = {(s, t) for _, s, t, _, _ in active} | set(pending)
+            busy = {a[1] for a in active} | set(pending)
             nxt = next((x for x in pending if ready(x, busy)), None)
             if nxt is None and not active and pending:
                 nxt = pending[0]
             if nxt is None:
                 break
             pending.remove(nxt)
-            system, T = nxt
-            lf = open(logdir / f"md_{system}_T{T}.log", "a", encoding="utf-8")
-            p = subprocess.Popen(cmd("06_md.py", cfg_path, "--system", system, "--T", T),
-                                 stdout=lf, stderr=subprocess.STDOUT)
-            active.append((p, system, T, lf, time.time()))
-            log(f"start MD {system} T={T} (pid {p.pid})")
+            system, T = nxt[0], nxt[1]
+            tag = nxt[2] if len(nxt) > 2 else None
+            label = f"{system}-{tag}" if tag else system
+            extra = ["--system", system, "--T", T] + (["--tag", tag] if tag else [])
+            lf = open(logdir / f"md_{label}_T{T}.log", "a", encoding="utf-8")
+            p = subprocess.Popen(cmd("06_md.py", cfg_path, *extra), stdout=lf, stderr=subprocess.STDOUT)
+            active.append((p, nxt, lf, time.time(), label))
+            log(f"start MD {label} T={T} (pid {p.pid})")
         time.sleep(5)
         still = []
-        for p, system, T, lf, t0 in active:
+        for p, task, lf, t0, label in active:
             rc = p.poll()
             if rc is None:
-                still.append((p, system, T, lf, t0))
+                still.append((p, task, lf, t0, label))
                 continue
             lf.close()
             dt = (time.time() - t0) / 60
             if rc == 0:
-                log(f"done  MD {system} T={T} in {dt:.0f} min")
+                log(f"done  MD {label} T={task[1]} in {dt:.0f} min")
             else:
-                log(f"FAILED MD {system} T={T} (exit {rc}); see {lf.name}")
-                failed.append((system, T))
+                log(f"FAILED MD {label} T={task[1]} (exit {rc}); see {lf.name}")
+                failed.append(task)
         active = still
     return failed
 
@@ -135,8 +137,21 @@ def main():
 
         def ready(task, busy):
             # a dislocation run waits until the reference run at the same T is no longer busy
-            s, t = task
+            s, t = task[0], task[1]
             return s == "bulk" or ("bulk", t) not in busy
+
+        # replicas: same temperature, cores started elsewhere in the crystal
+        rep = cfg.get("replicas") or {}
+        if rep.get("runs"):
+            rT = rep["temperature"]
+            rt = str(int(rT)) if float(rT).is_integer() else str(rT)
+            for r in rep["runs"]:
+                if not (R / f"dislocation_{r['tag']}" / "dislocation.json").exists():
+                    run("03_build_dislocation.py", args.config, "--tag", r["tag"], "--offset",
+                        *r["offset"], "--dtype", rep.get("relax_dtype", "float32"), log=log)
+                f = R / "md" / f"dislocation-{r['tag']}_T{rt}" / "DONE"
+                if not f.exists() or json.loads(f.read_text() or "{}").get("ps", 0) < cfg["md"]["min_ps"] - 1e-6:
+                    tasks.append(("dislocation", rt, r["tag"]))
 
         failed = run_md_pool(tasks, args.config, jobs, logdir, log, ready=ready)
         if failed:

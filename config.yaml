@@ -70,3 +70,11 @@ benchmark:               # compared by `04_benchmark_plan.py --models`
     - {type: mace, model: small}
     - {type: mace, model: medium-mpa-0, enable_cueq: true}
     - {type: sevennet, model: 7net-0}
+
+replicas:                # independent runs at one temperature, cores started elsewhere
+  temperature: 450
+  relax_dtype: float32   # ~10 min per structure instead of ~70 min in float64
+  runs:
+    - {tag: r1, offset: [0.138, 0.021]}   # cores shifted ~5.7 A along a1
+    - {tag: r2, offset: [0.013, 0.083]}   # shifted ~2.3 A across the layers
+    - {tag: r3, offset: [0.076, 0.146]}   # both

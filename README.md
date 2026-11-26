@@ -132,6 +132,15 @@ the bottleneck.
 `md.budget_hours` sets the upper limit; `04_benchmark_plan.py` measures the
 speed of the chosen model on the actual cells and divides the budget.
 
+## Replicas
+
+A single run samples one history of a gliding core, and its block-averaged
+error bar underestimates the run-to-run spread. The `replicas` section of
+`config.yaml` builds extra dislocation structures with the cores started at
+other positions in the crystal (`03_build_dislocation.py --tag`), runs them
+at one temperature, and `07_analyze.py` reports the mean core/bulk ratio with
+the standard error over all runs at that temperature.
+
 ## Cross-check with a second potential
 
 `config_crosscheck.yaml` repeats the key temperatures with SevenNet in

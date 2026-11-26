@@ -50,11 +50,13 @@ def main():
     ap.add_argument("--steps", type=int, help="maximum production steps (default: plan.json)")
     ap.add_argument("--no-adaptive", action="store_true", help="always run the full length")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--tag", help="replica name (dislocation runs only)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     md = cfg["md"]
     T = args.T
-    out = runs_dir(cfg, "md", f"{args.system}_T{tkey(T)}")
+    name = f"{args.system}-{args.tag}" if args.tag else args.system
+    out = runs_dir(cfg, "md", f"{name}_T{tkey(T)}")
     min_ps = md["bulk_min_ps"] if args.system == "bulk" else md["min_ps"]
     if (out / "DONE").exists():
         info = json.loads((out / "DONE").read_text() or "{}")
@@ -65,7 +67,7 @@ def main():
         print(f"extending finished run ({info.get('ps')} ps) to at least {min_ps:g} ps")
         (out / "DONE").unlink()
 
-    atoms = dislocation_cell(cfg) if args.system == "dislocation" else reference_cell(cfg)
+    atoms = dislocation_cell(cfg, args.tag) if args.system == "dislocation" else reference_cell(cfg)
 
     plan_f = runs_dir(cfg) / "plan.json"
     plan = load_json(plan_f) if plan_f.exists() else {}
@@ -87,6 +89,8 @@ def main():
     atoms.calc = calc
     ckpt = out / "checkpoint.npz"
     seed = args.seed if args.seed is not None else int(T * 7 + (args.system == "bulk"))
+    if args.tag and args.seed is None:
+        seed += 1000 + 13 * sum(map(ord, args.tag))  # independent velocities for each replica
 
     if ckpt.exists():
         done = load_checkpoint(atoms, ckpt)

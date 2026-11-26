@@ -7,8 +7,8 @@ from .atomistic import oriented_supercell
 from .config import load_json, runs_dir
 
 
-def dislocation_cell(cfg):
-    f = runs_dir(cfg, "dislocation") / "relaxed.extxyz"
+def dislocation_cell(cfg, tag=None):
+    f = runs_dir(cfg, f"dislocation_{tag}" if tag else "dislocation") / "relaxed.extxyz"
     if not f.exists():
         raise SystemExit(f"{f} not found; run scripts/03_build_dislocation.py first")
     return read(f)
