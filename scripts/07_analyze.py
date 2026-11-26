@@ -129,9 +129,16 @@ def main():
                 continue
             res = analyze(meta, pos, cfg, csp_threshold=thr)
             save_json(res, outdir / f"{d.name}.json")
-            if "D_axial_A2ps" in res:
-                Dc = res["D_axial_A2ps"][0]
-                ratios.append((d.name.split("_T")[0].split("-", 1)[1], Dc / row["D_bulk_axial"], Dc))
+            name = d.name.split("_T")[0].split("-", 1)[1]
+            Dc = res.get("D_axial_A2ps", [np.nan])[0]
+            if np.isfinite(Dc):
+                ratios.append((name, Dc / row["D_bulk_axial"], Dc))
+            else:
+                used = res.get("origins_used_fraction", [0])[0]
+                sep = res.get("core_separation_track", [np.nan])
+                say(f"\nreplica {name} at {tk} K excluded: cores closer than "
+                    f"{cfg['analysis']['min_core_separation']:g} A for {100 * (1 - used):.0f} % of the run "
+                    f"(median separation {np.nanmedian(sep):.1f} A)")
         if len(ratios) >= 2:
             v = np.array([r[1] for r in ratios])
             replicas[tk] = {"runs": [{"name": n, "ratio": r, "D_core": dc} for n, r, dc in ratios],
