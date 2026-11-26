@@ -11,3 +11,6 @@ runs/*
 *.npz
 *.traj
 *.log
+
+# personal credentials
+mp_api_key.txt

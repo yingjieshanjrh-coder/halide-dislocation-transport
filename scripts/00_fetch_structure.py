@@ -21,6 +21,12 @@ def from_mp(formula, prefer_sg=None):
     from pymatgen.io.ase import AseAtomsAdaptor
 
     key = os.environ.get("MP_API_KEY")
+    keyfile = Path(__file__).resolve().parents[1] / "mp_api_key.txt"
+    if not key and keyfile.exists():
+        key = keyfile.read_text(encoding="utf-8-sig").strip()
+    if not key:
+        raise SystemExit("no Materials Project API key: put it in mp_api_key.txt in the project "
+                         "folder (https://next-gen.materialsproject.org/api) or pass --cif")
     with MPRester(key) as mpr:
         docs = mpr.materials.summary.search(
             formula=formula, fields=["material_id", "energy_above_hull", "symmetry", "structure"])
