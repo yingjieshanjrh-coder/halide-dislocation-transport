@@ -1,9 +1,13 @@
 """Peierls barrier of a screw-dislocation quadrupole by the nudged elastic band method.
 
-Both dislocations of the quadrupole are moved by one Peierls period along the
-glide direction, so their mutual interaction is unchanged and the energy
-profile is the lattice (Peierls) barrier. Endpoints are relaxed at fixed cell;
-the band uses a climbing image.
+1. The quadrupole is relaxed together with the cell (removes the residual stress).
+2. Scan: both cores are inserted at several positions across one Peierls
+   period and relaxed; the lowest-energy structure marks a Peierls valley.
+3. The valley structure is refined. The other endpoint is the same structure
+   translated by the lattice vector that defines the period, with atoms
+   re-matched to their nearest counterparts, so the two endpoints are exactly
+   equivalent and the band moves the cores by one period through the crystal.
+4. Climbing-image elastic band between the two.
 
     python scripts/10_peierls.py --config config.yaml
 """
@@ -20,7 +24,7 @@ from ase.io import read, write
 from hdt.atomistic import insert_screw_quadrupole, oriented_supercell, relax
 from hdt.calculators import describe, get_calculator
 from hdt.config import load_config, runs_dir, save_json
-from hdt.peierls import glide_geometry, in_plane_shortest, path_profile, reduce_along_line
+from hdt.peierls import equivalent_endpoint, glide_geometry, in_plane_shortest, path_profile
 from hdt.screw import min_image_2d
 from hdt.structure_metrics import centrosymmetry, locate_cores
 
@@ -42,6 +46,7 @@ def main():
     pc = cfg["peierls"]
     dc = cfg["dislocation"]
     out = runs_dir(cfg, "peierls")
+    anion = cfg["system"]["anion"]
     bulk = read(runs_dir(cfg, "structures") / "bulk_relaxed.vasp")
     cell0 = bulk.cell.array
     hkl = np.asarray(pc["plane"], int)
@@ -51,75 +56,106 @@ def main():
 
     perfect, info = oriented_supercell(bulk, b_idx, dc["cross_section"], dc["min_line_length"])
     geo = glide_geometry(cell0, info["P"], hkl, b_idx)
-    A = perfect.cell.array[:2, :2]
-    shift = geo["period"] * geo["g"][:2]
-    dfrac = shift @ np.linalg.inv(A)
+    lam = geo["period"]
     print(f"{cfg['system']['formula']}: b = {b_idx.tolist()} ({b_len:.3f} A), plane {hkl.tolist()}, "
-          f"glide period {geo['period']:.3f} A, {len(perfect)} atoms", flush=True)
+          f"glide period {lam:.3f} A, {len(perfect)} atoms", flush=True)
 
-    dtype = pc.get("dtype", "float64")
-    calc = get_calculator(cfg, dtype=dtype)
-    perfect.calc = calc
-    e_perfect = perfect.get_potential_energy()
+    calc64 = get_calculator(cfg, dtype=pc.get("dtype", "float64"))
+    calc32 = get_calculator(cfg, dtype="float32")
 
+    # 1. quadrupole relaxed together with the cell
     off0 = np.asarray(dc["core_offset"], float)
-    init, cores_i, tinfo = insert_screw_quadrupole(perfect, b_len, off0, dc["image_sum"])
-    fin, cores_f, _ = insert_screw_quadrupole(perfect, b_len, off0 + dfrac, dc["image_sum"])
-    fin.set_cell(init.cell, scale_atoms=False)
-    fin.positions = reduce_along_line(fin.positions, init.positions, b_len)
+    q0, cores0, tinfo = insert_screw_quadrupole(perfect, b_len, off0, dc["image_sum"])
+    q0.calc = calc64
+    relax(q0, fmax=pc["fmax_endpoints"], steps=pc["steps_cell"], cell=True,
+          logfile=str(out / "relax_cell.log"))
+    cellR = q0.cell.array.copy()
+    perfR = perfect.copy()
+    perfR.set_cell(cellR, scale_atoms=True)
+    perfR.calc = calc64
+    e_perfect = perfR.get_potential_energy()
+    Lz = float(np.linalg.norm(cellR[2]))
+    print(f"cell relaxed; excess energy {(q0.get_potential_energy() - e_perfect) / (2 * Lz):.3f} "
+          "eV/A per line", flush=True)
 
-    for tag, at in (("initial", init), ("final", fin)):
-        at.calc = calc
-        ok = relax(at, fmax=pc["fmax_endpoints"], steps=pc["steps_endpoints"],
-                   logfile=str(out / f"relax_{tag}.log"))
-        print(f"{tag} relaxed (converged={ok}), E = {at.get_potential_energy():.4f} eV", flush=True)
-    fin.positions = reduce_along_line(fin.positions, init.positions, b_len)
-    write(out / "initial.extxyz", init)
-    write(out / "final.extxyz", fin)
+    # 2. scan across one period
+    A0 = perfect.cell.array[:2, :2]
+    to_relaxed = np.linalg.inv(A0) @ cellR[:2, :2]
+    dfrac = (lam * geo["g"][:2]) @ np.linalg.inv(A0)
+    scan = []
+    for k, s in enumerate(np.linspace(0, 1, int(pc["scan_points"]), endpoint=False)):
+        q, cg, _ = insert_screw_quadrupole(perfect, b_len, off0 + s * dfrac, dc["image_sum"])
+        q.set_cell(cellR, scale_atoms=True)
+        q.calc = calc32
+        relax(q, fmax=pc["fmax_scan"], steps=pc["steps_scan"])
+        q.calc = calc64
+        e = q.get_potential_energy()
+        c, _ = find_cores(q, perfR, anion, cg @ to_relaxed)
+        gpos = float(np.mean(c @ geo["g"][:2]))
+        scan.append((float(s), e, gpos, q))
+        print(f"  scan {k}: start {s * lam:5.2f} A, E = {e:.4f} eV, core g-position {gpos:7.2f} A",
+              flush=True)
+    e_scan = np.array([x[1] for x in scan])
+    best = int(np.argmin(e_scan))
+    X = scan[best][3]
+    write(out / "scan_best.extxyz", X)
 
-    anion = cfg["system"]["anion"]
-    ci, ni = find_cores(init, perfect, anion, cores_i)
-    cf, nf = find_cores(fin, perfect, anion, cores_f)
-    moved = [float(min_image_2d(cf[k] - ci[k], A) @ geo["g"][:2]) for k in range(2)]
+    # 3. refine the valley and build its equivalent one period further
+    X.calc = calc64
+    relax(X, fmax=pc["fmax_endpoints"], steps=pc["steps_endpoints"],
+          logfile=str(out / "relax_valley.log"))
+    t_frac = (np.asarray(geo["period_vector"]) @ cell0 @ geo["R"].T) @ np.linalg.inv(perfect.cell.array)
+    b_eff = Lz / info["repeats"][2]          # Burgers vector length in the relaxed cell
+    F, max_disp = equivalent_endpoint(X, t_frac, b_eff)
+    print(f"equivalent endpoint built; largest atomic displacement between endpoints {max_disp:.2f} A",
+          flush=True)
+    write(out / "initial.extxyz", X)
+    write(out / "final.extxyz", F)
+    guess = (np.asarray(cores0) @ to_relaxed) + scan[best][0] * lam * geo["g"][:2]
+    ci, ni = find_cores(X, perfR, anion, guess)
+    cf, nf = find_cores(F, perfR, anion, ci + lam * geo["g"][:2])
+    moved = [float(min_image_2d(cf[k] - ci[k], cellR[:2, :2]) @ geo["g"][:2]) for k in range(2)]
     print(f"core displacement along g between endpoints: {np.round(moved, 2).tolist()} A "
-          f"(target {geo['period']:.2f})", flush=True)
+          f"(target {lam:.2f})", flush=True)
 
+    # 4. elastic band
     try:
         from ase.mep import NEB
-    except ImportError:  # older ASE
+    except ImportError:
         from ase.neb import NEB
     from ase.optimize import FIRE
 
     n_img = int(pc["images"])
-    images = [init] + [init.copy() for _ in range(n_img)] + [fin]
+    images = [X] + [X.copy() for _ in range(n_img)] + [F]
     for im in images:
-        im.calc = calc
+        im.calc = calc64
     neb = NEB(images, climb=True, allow_shared_calculator=True, method="improvedtangent")
     neb.interpolate(mic=True)
     opt = FIRE(neb, logfile=str(out / "neb.log"))
-    neb_ok = opt.run(fmax=pc["fmax_neb"], steps=pc["steps_neb"])
+    neb_ok = bool(opt.run(fmax=pc["fmax_neb"], steps=pc["steps_neb"]))
     energies = [im.get_potential_energy() for im in images]
     write(out / "band.extxyz", images)
 
-    Lz = float(init.cell.lengths()[2])
-    prof = path_profile(energies, [im.positions for im in images], init.cell.array, 2, Lz,
-                        b_len, geo["period"])
+    prof = path_profile(energies, [im.positions for im in images], cellR, 2, Lz, b_len, lam)
     res = {
-        "formula": cfg["system"]["formula"], "calculator": describe(cfg), "dtype": dtype,
+        "formula": cfg["system"]["formula"], "calculator": describe(cfg),
         "b_idx": b_idx.tolist(), "b_length": b_len, "plane": hkl.tolist(),
-        "glide_period": geo["period"], "period_vector": geo["period_vector"],
-        "natoms": len(init), "line_length": Lz, "neb_converged": bool(neb_ok),
-        "core_shift_along_g": moved, "cores_flagged": [ni.tolist(), nf.tolist()],
+        "glide_period": lam, "period_vector": geo["period_vector"], "natoms": len(X),
+        "line_length": Lz, "neb_converged": neb_ok, "core_shift_along_g": moved,
+        "cores_flagged": [ni.tolist(), nf.tolist()], "max_endpoint_displacement": max_disp,
         "energy_excess_eV_per_A": float((energies[0] - e_perfect) / (2 * Lz)),
+        "scan": [{"start_A": s * lam, "E_eV": e, "core_g_A": g} for s, e, g, _ in scan],
+        "scan_spread_meV_per_A": float(1000 * (e_scan.max() - e_scan.min()) / (2 * Lz)),
         "energies_eV": energies, **prof,
     }
     save_json(res, out / "peierls.json")
-    print(f"Peierls barrier {prof['barrier_meV_per_A']:.2f} meV/A, "
-          f"Peierls stress ~ {prof['peierls_stress_GPa'] * 1000:.0f} MPa "
-          f"(NEB converged={neb_ok})")
-    if min(abs(m) for m in moved) < 0.5 * geo["period"]:
-        print("warning: the cores did not stay one period apart after relaxation; the barrier "
-              "is probably below the force tolerance (very mobile dislocation)")
+    print(f"Peierls barrier {prof['barrier_meV_per_A']:.2f} meV/A, Peierls stress "
+          f"~ {prof['peierls_stress_GPa'] * 1000:.0f} MPa (band converged={neb_ok}); "
+          f"scan spread {res['scan_spread_meV_per_A']:.2f} meV/A")
+    e = np.array(prof["e_eV_per_A"])
+    if e.min() < -0.1 * max(e.max(), 1e-6):
+        print("warning: an image lies below the endpoints; the valley found by the scan is not the "
+              "lowest one, increase peierls.scan_points")
 
 
 if __name__ == "__main__":

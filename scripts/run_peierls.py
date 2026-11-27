@@ -1,7 +1,7 @@
 """Peierls barriers of the basal screw dislocation for several halides, then a comparison table.
 
-    python scripts/run_peierls.py                     # config.yaml, config_Li3YCl6.yaml, config_Li2ZrCl6.yaml
-    python scripts/run_peierls.py --configs config_Li3YCl6.yaml
+    python scripts/run_peierls.py                     # config.yaml, config_Li3ScCl6.yaml, config_Li3ErCl6.yaml
+    python scripts/run_peierls.py --configs config_Li3ScCl6.yaml
 
 Finished steps are skipped. Writes runs/peierls_comparison.{json,txt}.
 """
@@ -19,16 +19,31 @@ import numpy as np
 
 from hdt.config import load_config, load_json, runs_dir, save_json
 
-DEFAULT = ["config.yaml", "config_Li3YCl6.yaml", "config_Li2ZrCl6.yaml"]
+DEFAULT = ["config.yaml", "config_Li3ScCl6.yaml", "config_Li3ErCl6.yaml"]
 
 
 def step(script, cfg_path, log):
+    """Run one script, echo its output and keep it in runs_peierls_logs/."""
+    logdir = ROOT / "runs_peierls_logs"
+    logdir.mkdir(exist_ok=True)
+    lf = logdir / f"{Path(cfg_path).stem}_{Path(script).stem}.log"
     cmd = [sys.executable, "-u", str(ROOT / "scripts" / script), "--config", cfg_path]
     t0 = time.time()
     log(" ".join(cmd[2:]))
-    r = subprocess.run(cmd)
-    log(f"    {'finished' if r.returncode == 0 else 'FAILED'} in {(time.time() - t0) / 60:.1f} min")
-    return r.returncode == 0
+    tail = []
+    with open(lf, "w", encoding="utf-8") as f:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             encoding="utf-8", errors="replace")
+        for line in p.stdout:
+            print(line, end="", flush=True)
+            f.write(line)
+            tail = (tail + [line.rstrip()])[-15:]
+        rc = p.wait()
+    log(f"    {'finished' if rc == 0 else 'FAILED'} in {(time.time() - t0) / 60:.1f} min ({lf.name})")
+    if rc != 0:
+        for line in tail:
+            log("    | " + line)
+    return rc == 0
 
 
 def gamma_us_along(gsfe, b_idx):

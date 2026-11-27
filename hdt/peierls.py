@@ -83,3 +83,38 @@ def path_profile(energies, positions, cell, n_line, line_length, b, period):
     return {"x": x.tolist(), "e_eV_per_A": e.tolist(), "barrier_meV_per_A": float(1000 * e.max()),
             "end_difference_meV_per_A": float(1000 * e[-1]),
             "peierls_stress_GPa": float(tau * 160.21766)}
+
+
+def equivalent_endpoint(atoms, t_frac, b):
+    """Copy of ``atoms`` translated by the crystal vector t (fractional in the cell),
+    with atoms re-matched species by species to their nearest counterpart.
+
+    Translating the whole crystal by t is a symmetry operation, so the result
+    has the same energy; after re-matching, atoms far from the cores barely
+    move while the cores are displaced by t relative to the lattice. Distances
+    along the line (z) are taken modulo b, as for the screw field. Returns
+    (new_atoms, largest displacement).
+    """
+    from scipy.optimize import linear_sum_assignment
+
+    cell = atoms.cell.array
+    inv = np.linalg.inv(cell)
+    p = atoms.positions
+    q = p - np.asarray(t_frac) @ cell
+    sym = np.array(atoms.get_chemical_symbols())
+    new = p.copy()
+    for s in np.unique(sym):
+        idx = np.where(sym == s)[0]
+        d = q[idx][None, :, :] - p[idx][:, None, :]
+        d[..., 2] -= b * np.round(d[..., 2] / b)
+        f = d @ inv
+        f -= np.round(f)
+        d = f @ cell
+        d[..., 2] -= b * np.round(d[..., 2] / b)
+        cost = np.einsum("ijk,ijk->ij", d, d)
+        rows, cols = linear_sum_assignment(cost)
+        new[idx[rows]] = p[idx[rows]] + d[rows, cols]
+    out = atoms.copy()
+    out.positions = new
+    disp = np.linalg.norm(new - p, axis=1)
+    return out, float(disp.max())

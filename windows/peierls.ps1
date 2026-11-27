@@ -1,4 +1,4 @@
-# Peierls barriers of the basal screw dislocation in Li3InCl6, Li3YCl6 and Li2ZrCl6.
+# Peierls barriers of the basal screw dislocation in Li3InCl6, Li3ScCl6 and Li3ErCl6.
 # Finished steps are skipped, so it can be restarted after an interruption.
 . "$PSScriptRoot\common.ps1"
 $start = Get-Date

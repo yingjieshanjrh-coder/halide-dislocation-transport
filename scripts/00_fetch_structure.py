@@ -31,7 +31,7 @@ def from_mp(formula, prefer_sg=None):
         docs = mpr.materials.summary.search(
             formula=formula, fields=["material_id", "energy_above_hull", "symmetry", "structure"])
     if not docs:
-        raise SystemExit(f"no Materials Project entries for {formula}")
+        raise SystemExit(f"no Materials Project entries for {formula}; supply a structure with --cif")
     docs = sorted(docs, key=lambda d: d.energy_above_hull)
     if prefer_sg:
         pref = [d for d in docs if d.symmetry.symbol == prefer_sg]

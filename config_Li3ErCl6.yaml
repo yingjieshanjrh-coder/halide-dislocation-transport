@@ -1,10 +1,10 @@
-# Peierls barrier of the basal screw dislocation in Li3YCl6 (run by scripts/run_peierls.py).
+# Peierls barrier of the basal screw dislocation in Li3ErCl6 (run by scripts/run_peierls.py).
 paths:
-  runs: runs_Li3YCl6
+  runs: runs_Li3ErCl6
 
 system:
-  formula: Li3YCl6
-  spacegroup: P-3m1      # lowest-energy entry is used if this one is not in the database
+  formula: Li3ErCl6
+  spacegroup: null       # lowest-energy entry (trigonal, hcp anion framework)
   mobile: Li
   anion: Cl
 

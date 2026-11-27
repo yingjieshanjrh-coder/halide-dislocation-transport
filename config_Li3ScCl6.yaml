@@ -1,10 +1,10 @@
-# Peierls barrier of the basal screw dislocation in Li2ZrCl6 (run by scripts/run_peierls.py).
+# Peierls barrier of the basal screw dislocation in Li3ScCl6 (run by scripts/run_peierls.py).
 paths:
-  runs: runs_Li2ZrCl6
+  runs: runs_Li3ScCl6
 
 system:
-  formula: Li2ZrCl6
-  spacegroup: P-3m1      # lowest-energy entry is used if this one is not in the database
+  formula: Li3ScCl6
+  spacegroup: C2/m       # isostructural with Li3InCl6 (ccp anion framework)
   mobile: Li
   anion: Cl
 
