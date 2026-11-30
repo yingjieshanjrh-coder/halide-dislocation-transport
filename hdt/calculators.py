@@ -20,6 +20,17 @@ def limit_gpu_memory(cfg):
         torch.cuda.set_per_process_memory_fraction(float(c.get("gpu_memory_fraction", 0.6)))
 
 
+def set_gpu_fraction(fraction):
+    """Change the cap set by limit_gpu_memory (e.g. raise it for a single large calculation)."""
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            torch.cuda.set_per_process_memory_fraction(float(fraction))
+    except ImportError:
+        pass
+
+
 def release_gpu_cache():
     try:
         import torch

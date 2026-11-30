@@ -41,6 +41,7 @@ def step(script, cfg_path, log, prefix=""):
         for line in p.stdout:
             print(line, end="", flush=True)
             f.write(line)
+            f.flush()
             tail = (tail + [line.rstrip()])[-15:]
         rc = p.wait()
     log(f"    {'finished' if rc == 0 else 'FAILED'} in {(time.time() - t0) / 60:.1f} min ({lf.name})")
