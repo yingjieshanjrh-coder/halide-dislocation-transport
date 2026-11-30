@@ -164,10 +164,19 @@ in the project folder (ignored by git).
 
 ## Cross-check with a second potential
 
-`config_crosscheck.yaml` repeats the key temperatures with SevenNet in
-`runs_crosscheck/`, starting from the same structure. Agreement of the
-core/bulk ratio between two architectures is the main test that the result
-is not an artefact of one potential.
+SevenNet-0 (a NequIP-type potential) is the second model. It needs e3nn >= 0.5
+while MACE pins e3nn 0.4.4, so it is installed in a separate environment,
+`.venv-7net` (`windows/setup_7net.ps1`, with the same CUDA build of PyTorch).
+
+- `scripts/run_peierls.py --override config_7net.yaml` repeats the Peierls
+  barriers of all three halides from the same starting structures, in
+  `<runs folder>_7net/`, and writes `runs/peierls_comparison_7net.txt` with
+  both potentials side by side. On Windows: `start_crosscheck.bat`.
+- `config_crosscheck.yaml` repeats the core/bulk diffusion at 450 K in
+  `runs_crosscheck/` (optional, one night). On Windows: `start_crosscheck_md.bat`.
+
+`scripts/check_calculator.py --config <file>` checks that a calculator loads
+and reports its speed.
 
 ## Outputs (`runs/`)
 

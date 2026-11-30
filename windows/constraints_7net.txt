@@ -1,0 +1,2 @@
+# keep the CUDA 13 build of PyTorch (RTX 50-series) when pip resolves SevenNet
+torch==2.14.1

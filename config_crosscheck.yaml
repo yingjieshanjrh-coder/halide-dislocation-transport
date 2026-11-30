@@ -1,7 +1,8 @@
 # Cross-check with a second universal potential (different architecture).
 # Same structure, Burgers vector and analysis; separate output folder.
-#   pip install sevenn
-#   python scripts/run_all.py --config config_crosscheck.yaml
+# SevenNet lives in its own environment (.venv-7net, created by
+# windows/setup_7net.ps1): it needs e3nn >= 0.5, MACE pins e3nn 0.4.4.
+#   .venv-7net/Scripts/python scripts/run_all.py --config config_crosscheck.yaml
 # Compare runs_crosscheck/results/summary.txt with runs/results/summary.txt.
 
 paths:
@@ -28,7 +29,7 @@ dislocation:
   min_line_length: 10.0
 
 md:
-  temperatures: [425, 450]   # where the main run shows the core effect
+  temperatures: [450]        # same temperature as the replicas of the main run
   timestep_fs: auto
   equil_ps: 5.0
   sample_every_fs: 200.0

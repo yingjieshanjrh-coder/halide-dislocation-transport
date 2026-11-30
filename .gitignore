@@ -7,6 +7,9 @@ __pycache__/
 runs/*
 !runs/results/
 !runs/figures/
+runs_*/
+configs_*/
+.venv*/
 
 *.npz
 *.traj

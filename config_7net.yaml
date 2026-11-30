@@ -1,0 +1,13 @@
+# Second universal potential for the cross-check: SevenNet-0 (NequIP-type
+# architecture, trained on MPtrj). Merged into each material's config by
+#   python scripts/run_peierls.py --override config_7net.yaml
+# Outputs go to <runs folder>_7net; the starting structure is the same as in
+# the main run, relaxed again with this potential.
+tag: 7net
+calculator:
+  type: sevennet
+  model: 7net-0
+  device: cuda
+  gpu_memory_fraction: 0.6
+peierls:
+  energy_dtype: float32   # SevenNet runs in single precision only

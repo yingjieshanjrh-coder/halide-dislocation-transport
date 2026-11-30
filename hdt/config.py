@@ -67,7 +67,7 @@ NUMERIC_LISTS = [("analysis", "shell_edges"), ("analysis", "lags_ps"), ("analysi
 
 def load_config(path="config.yaml"):
     p = Path(path)
-    user = yaml.safe_load(p.read_text()) if p.exists() else {}
+    user = (yaml.safe_load(p.read_text(encoding="utf-8-sig")) or {}) if p.exists() else {}
     cfg = _merge(DEFAULTS, user)
     for sec, key in NUMERIC_LISTS:
         cfg[sec][key] = _to_number(cfg[sec][key])
