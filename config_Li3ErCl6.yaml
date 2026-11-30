@@ -1,4 +1,4 @@
-# Peierls barrier of the c-axis screw dislocation in Li3ErCl6 (run by scripts/run_peierls.py).
+# Li3ErCl6: Peierls barrier (scripts/run_peierls.py) and MD at 450 K (scripts/run_all.py).
 paths:
   runs: runs_Li3ErCl6
 
@@ -23,8 +23,11 @@ gsfe:
   min_thickness: 16.0
 
 dislocation:
-  burgers: auto
+  burgers: [0, 0, 1]       # c screw, as in the Peierls calculation
+  fmax: 0.025
+  dtype: float32         # double precision is ~10x slower on this GPU
   cross_section: 40.0
+  bulk_cross_section: 20.0
   min_line_length: 10.0
 
 # In the trigonal cell the shortest basal translation is a = 11.1 A, too long
@@ -34,3 +37,31 @@ dislocation:
 peierls:
   plane: [1, 0, 0]
   burgers: [0, 0, 1]
+
+# MD at 450 K (scripts/run_all.py): core/bulk Li transport and the motion of the
+# dislocation cores, compared with Li3InCl6 at the same temperature.
+md:
+  temperatures: [450]
+  timestep_fs: auto
+  equil_ps: 5.0
+  sample_every_fs: 200.0
+  jobs: 1
+  min_ps: 100.0
+  bulk_min_ps: 50.0
+  max_ps: 150.0
+  adaptive: true
+  check_every_ps: 25.0
+  target_rel_err: 0.15
+
+thermal_expansion:
+  enabled: true
+  scales: [1.02, 1.04]
+  step: 0.02
+  equil_ps: 1.0
+  sample_ps: 3.0
+
+analysis:
+  shell_edges: [0.0, 4.0, 7.0, 10.0, 1.0e+9]
+  lags_ps: [2.0, 4.0, 6.0, 8.0, 10.0]
+  window_ps: 5.0
+  min_core_separation: 20.0

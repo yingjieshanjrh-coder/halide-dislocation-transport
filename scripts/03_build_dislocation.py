@@ -27,7 +27,7 @@ def main():
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--tag", help="replica name; output in runs/dislocation_<tag>")
     ap.add_argument("--offset", type=float, nargs=2, help="fractional core offset (overrides config)")
-    ap.add_argument("--dtype", help="relaxation precision (default relax.dtype)")
+    ap.add_argument("--dtype", help="relaxation precision (default dislocation.dtype, else relax.dtype)")
     ap.add_argument("--steps", type=int, help="maximum relaxation steps (default dislocation.steps)")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -46,7 +46,7 @@ def main():
     perfect, info = oriented_supercell(bulk, b_idx, dc["cross_section"], dc["min_line_length"])
     print(f"b = {b_idx.tolist()} ({b_len:.3f} A); supercell {info['repeats']} -> {len(perfect)} atoms")
 
-    calc = get_calculator(cfg, dtype=args.dtype or cfg["relax"]["dtype"])
+    calc = get_calculator(cfg, dtype=args.dtype or dc.get("dtype") or cfg["relax"]["dtype"])
     perfect.calc = calc
     e_perfect = perfect.get_potential_energy()
     write(out / "perfect.extxyz", perfect)
