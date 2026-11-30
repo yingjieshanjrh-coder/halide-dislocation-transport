@@ -1,4 +1,4 @@
-# Peierls barrier of the basal screw dislocation in Li3ErCl6 (run by scripts/run_peierls.py).
+# Peierls barrier of the c-axis screw dislocation in Li3ErCl6 (run by scripts/run_peierls.py).
 paths:
   runs: runs_Li3ErCl6
 
@@ -18,7 +18,7 @@ calculator:
 relax: {fmax: 0.01, steps: 2000, dtype: float64}
 
 gsfe:
-  planes: [[0, 0, 1]]    # basal plane only: the descriptor compared across materials
+  planes: [[0, 0, 1], [1, 0, 0]]   # basal, and the prismatic glide plane of the c screw
   grid: 6
   min_thickness: 16.0
 
@@ -27,6 +27,10 @@ dislocation:
   cross_section: 40.0
   min_line_length: 10.0
 
+# In the trigonal cell the shortest basal translation is a = 11.1 A, too long
+# for a perfect dislocation. The shortest lattice vector is c = 6.1 A, close to
+# |b| of the monoclinic halides; its screw dislocation glides on the
+# prismatic plane, where the cation ordering repeats every a.
 peierls:
-  plane: [0, 0, 1]
-  burgers: shortest      # shortest lattice vector in the basal plane
+  plane: [1, 0, 0]
+  burgers: [0, 0, 1]

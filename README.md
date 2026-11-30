@@ -148,11 +148,16 @@ Peierls period. The cell is relaxed first, a scan across one period finds
 the Peierls valley, the other endpoint is its symmetry-equivalent copy one
 period further, and a climbing-image elastic band gives the barrier. The default is a
 screw dislocation gliding on the basal (001) plane, between the cation layers.
+Structures are optimised in single precision and all reported energies are
+double-precision single points.
 `scripts/run_peierls.py` runs it for `config.yaml` (Li3InCl6),
 `config_Li3ScCl6.yaml` (same ccp framework, different metal) and
 `config_Li3ErCl6.yaml` (hcp framework) with structures from the Materials Project and writes
-`runs/peierls_comparison.txt` with the barrier, Peierls stress, basal
-unstable stacking-fault energy and Pugh ratio. On Windows: `start_peierls.bat`.
+`runs/peierls_comparison.txt` with the barrier, Peierls stress, unstable
+stacking-fault energy on the glide plane and Pugh ratio. Each material uses
+its shortest lattice vector as the Burgers vector: in trigonal Li3ErCl6 that
+is c (6.1 A, screw on the prismatic plane), because the basal translation
+a = 11.1 A is too long for a perfect dislocation. On Windows: `start_peierls.bat`.
 
 The Materials Project key is read from `MP_API_KEY` or from `mp_api_key.txt`
 in the project folder (ignored by git).

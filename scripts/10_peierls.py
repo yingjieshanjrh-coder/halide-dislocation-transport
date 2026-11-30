@@ -9,6 +9,10 @@
    equivalent and the band moves the cores by one period through the crystal.
 4. Climbing-image elastic band between the two.
 
+Optimisation runs in single precision (consumer GPUs run double precision
+tens of times slower); every reported energy is a double-precision single
+point on the optimised structures.
+
     python scripts/10_peierls.py --config config.yaml
 """
 
@@ -60,22 +64,28 @@ def main():
     print(f"{cfg['system']['formula']}: b = {b_idx.tolist()} ({b_len:.3f} A), plane {hkl.tolist()}, "
           f"glide period {lam:.3f} A, {len(perfect)} atoms", flush=True)
 
-    calc64 = get_calculator(cfg, dtype=pc.get("dtype", "float64"))
-    calc32 = get_calculator(cfg, dtype="float32")
+    # nothing else uses the GPU during this step
+    cfg["calculator"]["gpu_memory_fraction"] = float(pc["gpu_memory_fraction"])
+    calc64 = get_calculator(cfg, dtype=pc["energy_dtype"])
+    calc32 = get_calculator(cfg, dtype=pc["dtype"])
+
+    def energy(atoms):
+        a = atoms.copy()
+        a.calc = calc64
+        return a.get_potential_energy()
 
     # 1. quadrupole relaxed together with the cell
     off0 = np.asarray(dc["core_offset"], float)
     q0, cores0, tinfo = insert_screw_quadrupole(perfect, b_len, off0, dc["image_sum"])
-    q0.calc = calc64
+    q0.calc = calc32
     relax(q0, fmax=pc["fmax_endpoints"], steps=pc["steps_cell"], cell=True,
           logfile=str(out / "relax_cell.log"))
     cellR = q0.cell.array.copy()
     perfR = perfect.copy()
     perfR.set_cell(cellR, scale_atoms=True)
-    perfR.calc = calc64
-    e_perfect = perfR.get_potential_energy()
+    e_perfect = energy(perfR)
     Lz = float(np.linalg.norm(cellR[2]))
-    print(f"cell relaxed; excess energy {(q0.get_potential_energy() - e_perfect) / (2 * Lz):.3f} "
+    print(f"cell relaxed; excess energy {(energy(q0) - e_perfect) / (2 * Lz):.3f} "
           "eV/A per line", flush=True)
 
     # 2. scan across one period
@@ -88,8 +98,7 @@ def main():
         q.set_cell(cellR, scale_atoms=True)
         q.calc = calc32
         relax(q, fmax=pc["fmax_scan"], steps=pc["steps_scan"])
-        q.calc = calc64
-        e = q.get_potential_energy()
+        e = energy(q)
         c, _ = find_cores(q, perfR, anion, cg @ to_relaxed)
         gpos = float(np.mean(c @ geo["g"][:2]))
         scan.append((float(s), e, gpos, q))
@@ -101,7 +110,7 @@ def main():
     write(out / "scan_best.extxyz", X)
 
     # 3. refine the valley and build its equivalent one period further
-    X.calc = calc64
+    X.calc = calc32
     relax(X, fmax=pc["fmax_endpoints"], steps=pc["steps_endpoints"],
           logfile=str(out / "relax_valley.log"))
     t_frac = (np.asarray(geo["period_vector"]) @ cell0 @ geo["R"].T) @ np.linalg.inv(perfect.cell.array)
@@ -125,22 +134,23 @@ def main():
         from ase.neb import NEB
     from ase.optimize import FIRE
 
-    n_img = int(pc["images"])
+    n_img = pc["images"]
+    n_img = max(5, int(np.ceil(lam / 1.1))) if n_img == "auto" else int(n_img)
     images = [X] + [X.copy() for _ in range(n_img)] + [F]
     for im in images:
-        im.calc = calc64
+        im.calc = calc32
     neb = NEB(images, climb=True, allow_shared_calculator=True, method="improvedtangent")
     neb.interpolate(mic=True)
     opt = FIRE(neb, logfile=str(out / "neb.log"))
     neb_ok = bool(opt.run(fmax=pc["fmax_neb"], steps=pc["steps_neb"]))
-    energies = [im.get_potential_energy() for im in images]
+    energies = [energy(im) for im in images]
     write(out / "band.extxyz", images)
 
     prof = path_profile(energies, [im.positions for im in images], cellR, 2, Lz, b_len, lam)
     res = {
         "formula": cfg["system"]["formula"], "calculator": describe(cfg),
         "b_idx": b_idx.tolist(), "b_length": b_len, "plane": hkl.tolist(),
-        "glide_period": lam, "period_vector": geo["period_vector"], "natoms": len(X),
+        "glide_period": lam, "period_vector": geo["period_vector"], "natoms": len(X), "images": n_img,
         "line_length": Lz, "neb_converged": neb_ok, "core_shift_along_g": moved,
         "cores_flagged": [ni.tolist(), nf.tolist()], "max_endpoint_displacement": max_disp,
         "energy_excess_eV_per_A": float((energies[0] - e_perfect) / (2 * Lz)),
@@ -153,6 +163,8 @@ def main():
           f"~ {prof['peierls_stress_GPa'] * 1000:.0f} MPa (band converged={neb_ok}); "
           f"scan spread {res['scan_spread_meV_per_A']:.2f} meV/A")
     e = np.array(prof["e_eV_per_A"])
+    if abs(e[-1]) > 0.05 * max(e.max(), 1e-6):
+        print("warning: the two endpoints differ in energy by more than 5% of the barrier")
     if e.min() < -0.1 * max(e.max(), 1e-6):
         print("warning: an image lies below the endpoints; the valley found by the scan is not the "
               "lowest one, increase peierls.scan_points")
