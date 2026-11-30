@@ -40,3 +40,25 @@ def test_path_profile_sine():
     assert p["peierls_stress_GPa"] > 0
     # a sinusoidal profile: steepest slope and the sinusoidal estimate agree
     assert p["peierls_stress_sine_GPa"] == pytest.approx(p["peierls_stress_GPa"], rel=0.05)
+
+
+def test_equivalent_endpoint_is_translated_copy():
+    """Two repeats along the line and a screw-like field: no overlaps, same energy."""
+    from ase.build import bulk
+    from ase.calculators.lj import LennardJones
+
+    a = bulk("Cu", "fcc", a=3.6, cubic=True).repeat((4, 4, 2))
+    rng = np.random.default_rng(0)
+    c = a.cell.array
+    xy = a.positions[:, :2] - np.array([c[0, 0], c[1, 1]]) / 2
+    a.positions[:, 2] += 3.6 / (2 * np.pi) * np.arctan2(xy[:, 1], xy[:, 0] + 0.3)
+    a.positions += rng.normal(0, 0.02, a.positions.shape)
+    t_frac = np.array([0.25, 0.0, 0.0])          # one lattice vector along x
+    f, dmax = peierls.equivalent_endpoint(a, t_frac, 3.6)
+    from ase.neighborlist import neighbor_list
+    assert len(neighbor_list("d", f, 1.0)) == len(neighbor_list("d", a, 1.0)) == 0
+    calc = LennardJones(sigma=2.3, epsilon=0.1, rc=5.0, smooth=True)
+    a.calc = calc
+    e0 = a.get_potential_energy()
+    f.calc = LennardJones(sigma=2.3, epsilon=0.1, rc=5.0, smooth=True)
+    assert f.get_potential_energy() == pytest.approx(e0, abs=1e-8)

@@ -98,15 +98,16 @@ def path_profile(energies, positions, cell, n_line, line_length, b, period):
             "peierls_stress_sine_GPa": float(tau_sine * 160.21766)}
 
 
-def equivalent_endpoint(atoms, t_frac, b):
-    """Copy of ``atoms`` translated by the crystal vector t (fractional in the cell),
-    with atoms re-matched species by species to their nearest counterpart.
+def equivalent_endpoint(atoms, t_frac, b=None):
+    """Copy of ``atoms`` rigidly translated by the crystal vector t (fractional in the
+    cell), with atoms re-matched species by species to their nearest counterpart.
 
-    Translating the whole crystal by t is a symmetry operation, so the result
-    has the same energy; after re-matching, atoms far from the cores barely
-    move while the cores are displaced by t relative to the lattice. Distances
-    along the line (z) are taken modulo b, as for the screw field. Returns
-    (new_atoms, largest displacement).
+    A rigid translation leaves the energy unchanged. The matching is a one-to-one
+    assignment under the full minimum-image convention, so the result is the
+    same set of positions modulo the cell (no two atoms can coincide); atoms far
+    from the cores barely move while the cores are displaced by t relative to
+    the lattice. ``b`` is accepted for backward compatibility and not used.
+    Returns (new_atoms, largest displacement).
     """
     from scipy.optimize import linear_sum_assignment
 
@@ -118,16 +119,34 @@ def equivalent_endpoint(atoms, t_frac, b):
     new = p.copy()
     for s in np.unique(sym):
         idx = np.where(sym == s)[0]
-        d = q[idx][None, :, :] - p[idx][:, None, :]
-        d[..., 2] -= b * np.round(d[..., 2] / b)
-        f = d @ inv
+        f = (q[idx][None, :, :] - p[idx][:, None, :]) @ inv
         f -= np.round(f)
         d = f @ cell
-        d[..., 2] -= b * np.round(d[..., 2] / b)
         cost = np.einsum("ijk,ijk->ij", d, d)
         rows, cols = linear_sum_assignment(cost)
         new[idx[rows]] = p[idx[rows]] + d[rows, cols]
     out = atoms.copy()
     out.positions = new
+    check_same_structure(out, q, cell, sym)
     disp = np.linalg.norm(new - p, axis=1)
     return out, float(disp.max())
+
+
+def check_same_structure(atoms, q, cell, sym, tol=1e-6):
+    """Raise if ``atoms`` is not the position set ``q`` (same species) modulo the cell."""
+    from scipy.spatial import cKDTree
+
+    inv = np.linalg.inv(cell)
+    fa = (atoms.positions @ inv) % 1.0
+    fq = (q @ inv) % 1.0
+    have = np.array(atoms.get_chemical_symbols())
+    for s in np.unique(sym):
+        a = fa[have == s]
+        b = fq[sym == s]
+        if len(a) != len(b):
+            raise RuntimeError("endpoint construction changed the composition")
+        tree = cKDTree(b, boxsize=1.0 + 1e-12)
+        dist, j = tree.query(a % 1.0)
+        if np.unique(j).size != len(a) or dist.max() > tol:
+            raise RuntimeError("endpoint construction is not a translated copy of the valley "
+                               f"structure ({s}: max mismatch {dist.max():.2e})")

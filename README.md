@@ -146,7 +146,9 @@ the standard error over all runs at that temperature.
 `scripts/10_peierls.py` moves both dislocations of the quadrupole by one
 Peierls period. The cell is relaxed first, a scan across one period finds
 the Peierls valley, the other endpoint is its symmetry-equivalent copy one
-period further, and a climbing-image elastic band gives the barrier. The default is a
+period further (a rigid translation with one-to-one re-matching of the
+atoms, checked to give the same energy), and an elastic band gives the barrier.
+If the band finds a deeper valley than the endpoints, it is restarted from there. The default is a
 screw dislocation gliding on the basal (001) plane, between the cation layers.
 Structures are optimised in single precision and all reported energies are
 double-precision single points.

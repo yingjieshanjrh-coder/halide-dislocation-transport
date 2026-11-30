@@ -35,7 +35,7 @@ DEFAULTS = {
                 "energy_dtype": "float64", "gpu_memory_fraction": 0.85,
                 "fmax_endpoints": 0.02, "steps_cell": 1500, "steps_endpoints": 800,
                 "scan_points": 8, "fmax_scan": 0.05, "steps_scan": 300,
-                "fmax_neb": 0.05, "steps_neb": 1000},
+                "fmax_neb": 0.05, "steps_neb": 1000, "reseed": 3},
 }
 
 

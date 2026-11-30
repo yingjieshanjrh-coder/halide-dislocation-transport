@@ -7,7 +7,10 @@
    translated by the lattice vector that defines the period, with atoms
    re-matched to their nearest counterparts, so the two endpoints are exactly
    equivalent and the band moves the cores by one period through the crystal.
-4. Climbing-image elastic band between the two.
+4. Elastic band between the two, first without and then with a climbing
+   image. If an image of the plain band lies clearly below the endpoints (a
+   deeper valley, e.g. a local Li rearrangement at the core), the band is
+   restarted from that image, up to ``peierls.reseed`` times.
 
 Optimisation runs in single precision (consumer GPUs run double precision
 tens of times slower); every reported energy is a double-precision single
@@ -97,6 +100,8 @@ def main():
     cellR = q0.cell.array.copy()
     perfR = perfect.copy()
     perfR.set_cell(cellR, scale_atoms=True)
+    perfR.calc = calc32                      # same treatment as the dislocated cell
+    relax(perfR, fmax=pc["fmax_scan"], steps=pc["steps_scan"])
     e_perfect = energy(perfR)
     Lz = float(np.linalg.norm(cellR[2]))
     print(f"cell relaxed; excess energy {(energy(q0) - e_perfect) / (2 * Lz):.3f} "
@@ -106,7 +111,7 @@ def main():
     A0 = perfect.cell.array[:2, :2]
     to_relaxed = np.linalg.inv(A0) @ cellR[:2, :2]
     dfrac = (lam * geo["g"][:2]) @ np.linalg.inv(A0)
-    scan = []
+    scan, scan_cores = [], []
     for k, s in enumerate(np.linspace(0, 1, int(pc["scan_points"]), endpoint=False)):
         q, cg, _ = insert_screw_quadrupole(perfect, b_len, off0 + s * dfrac, dc["image_sum"])
         q.set_cell(cellR, scale_atoms=True)
@@ -116,6 +121,7 @@ def main():
         c, _ = find_cores(q, perfR, anion, cg @ to_relaxed)
         gpos = float(np.mean(c @ geo["g"][:2]))
         scan.append((float(s), e, gpos, q))
+        scan_cores.append(c)
         print(f"  scan {k}: start {s * lam:5.2f} A, E = {e:.4f} eV, core g-position {gpos:7.2f} A",
               flush=True)
     e_scan = np.array([x[1] for x in scan])
@@ -123,28 +129,11 @@ def main():
     X = scan[best][3]
     write(out / "scan_best.extxyz", X)
 
-    # 3. refine the valley and build its equivalent one period further
+    # 3. refine the valley; its copy one period further is the other endpoint
     X.calc = calc32
     relax(X, fmax=pc["fmax_endpoints"], steps=pc["steps_endpoints"],
           logfile=str(out / "relax_valley.log"))
     t_frac = (np.asarray(geo["period_vector"]) @ cell0 @ geo["R"].T) @ np.linalg.inv(perfect.cell.array)
-    b_eff = Lz / info["repeats"][2]          # Burgers vector length in the relaxed cell
-    F, max_disp = equivalent_endpoint(X, t_frac, b_eff)
-    print(f"equivalent endpoint built; largest atomic displacement between endpoints {max_disp:.2f} A",
-          flush=True)
-    write(out / "initial.extxyz", X)
-    write(out / "final.extxyz", F)
-    guess = (np.asarray(cores0) @ to_relaxed) + scan[best][0] * lam * geo["g"][:2]
-    ci, ni = find_cores(X, perfR, anion, guess)
-    cf, nf = find_cores(F, perfR, anion, ci + lam * geo["g"][:2])
-    moved = [float(min_image_2d(cf[k] - ci[k], cellR[:2, :2]) @ geo["g"][:2]) for k in range(2)]
-    if min(ni.min(), nf.min()) > 0:
-        print(f"core displacement along g between endpoints: {np.round(moved, 2).tolist()} A "
-              f"(target {lam:.2f})", flush=True)
-    else:
-        moved = None
-        print("cores not resolved by the centro-symmetry parameter; the endpoints are exact "
-              "lattice translations of each other by construction", flush=True)
 
     # 4. elastic band
     try:
@@ -155,15 +144,53 @@ def main():
 
     n_img = pc["images"]
     n_img = max(5, int(np.ceil(lam / 1.1))) if n_img == "auto" else int(n_img)
-    images = [X] + [X.copy() for _ in range(n_img)] + [F]
-    for im in images:
-        im.calc = calc32
-    neb = NEB(images, climb=False, allow_shared_calculator=True, method="improvedtangent")
-    neb.interpolate(mic=True)
-    # plain band first, then the climbing image: converges more reliably than climbing from the start
     n1 = int(pc["steps_neb"]) // 3
-    FIRE(neb, logfile=str(out / "neb.log")).run(fmax=2 * pc["fmax_neb"], steps=n1)
+    tol = 1e-3 * 2 * Lz                      # 1 meV/A per dislocation, in eV
+    reseeds = []
+    for rnd in range(int(pc["reseed"]) + 1):
+        F, max_disp = equivalent_endpoint(X, t_frac)
+        dE = energy(F) - energy(X)
+        if abs(dE) > 0.5 * tol:
+            raise RuntimeError(f"endpoints differ by {1000 * dE / (2 * Lz):.3f} meV/A; "
+                               "the endpoint construction failed")
+        print(f"endpoints built (round {rnd + 1}); largest atomic displacement {max_disp:.2f} A, "
+              f"energy difference {1000 * dE / (2 * Lz):.4f} meV/A", flush=True)
+        images = [X] + [X.copy() for _ in range(n_img)] + [F]
+        for im in images:
+            im.calc = calc32
+        neb = NEB(images, climb=False, allow_shared_calculator=True, method="improvedtangent")
+        neb.interpolate(mic=True)
+        # plain band first, then the climbing image
+        FIRE(neb, logfile=str(out / "neb.log")).run(fmax=2 * pc["fmax_neb"], steps=n1)
+        e1 = np.array([im.get_potential_energy() for im in images])
+        k = int(np.argmin(e1[1:-1])) + 1
+        if e1[k] < e1[0] - tol and rnd < int(pc["reseed"]):
+            # the band found a deeper valley (e.g. a local Li rearrangement at the core):
+            # restart from it so that both endpoints sit in the lowest valley found
+            drop = float(1000 * (e1[k] - e1[0]) / (2 * Lz))
+            reseeds.append(drop)
+            print(f"  image {k} lies {-drop:.2f} meV/A below the endpoints; restarting from it",
+                  flush=True)
+            X = images[k].copy()
+            X.calc = calc32
+            relax(X, fmax=pc["fmax_endpoints"], steps=pc["steps_endpoints"])
+            continue
+        break
+    write(out / "initial.extxyz", X)
+    write(out / "final.extxyz", F)
     write(out / "band_stage1.extxyz", images)
+
+    ci, ni = find_cores(X, perfR, anion, scan_cores[best])
+    cf, nf = find_cores(F, perfR, anion, ci - lam * geo["g"][:2])   # F = X shifted by -t
+    moved = [float(min_image_2d(cf[k] - ci[k], cellR[:2, :2]) @ geo["g"][:2]) for k in range(2)]
+    if min(ni.min(), nf.min()) > 0:
+        print(f"core displacement along g between endpoints: {np.round(np.abs(moved), 2).tolist()} A "
+              f"(target {lam:.2f})", flush=True)
+    else:
+        moved = None
+        print("cores not resolved by the centro-symmetry parameter; the endpoints are exact "
+              "translated copies of each other by construction", flush=True)
+
     neb.climb = True
     opt = FIRE(neb, logfile=str(out / "neb.log"))
     ok = opt.run(fmax=pc["fmax_neb"], steps=int(pc["steps_neb"]) - n1)
@@ -178,6 +205,7 @@ def main():
         "glide_period": lam, "period_vector": geo["period_vector"], "natoms": len(X), "images": n_img,
         "line_length": Lz, "neb_converged": neb_ok, "core_shift_along_g": moved,
         "cores_flagged": [ni.tolist(), nf.tolist()], "max_endpoint_displacement": max_disp,
+        "reseeds_meV_per_A": reseeds,
         "energy_excess_eV_per_A": float((energies[0] - e_perfect) / (2 * Lz)),
         "scan": [{"start_A": s * lam, "E_eV": e, "core_g_A": g} for s, e, g, _ in scan],
         "scan_spread_meV_per_A": float(1000 * (e_scan.max() - e_scan.min()) / (2 * Lz)),

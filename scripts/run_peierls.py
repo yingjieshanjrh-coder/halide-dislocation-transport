@@ -141,6 +141,8 @@ def main():
             "peierls_stress_GPa": p["peierls_stress_GPa"],
             "peierls_stress_sine_GPa": p.get("peierls_stress_sine_GPa"),
             "neb_converged": p["neb_converged"], "energy_dtype_used": p.get("energy_dtype_used"),
+            "lowest_image_meV_per_A": 1000 * min(p["e_eV_per_A"]),
+            "reseeds_meV_per_A": p.get("reseeds_meV_per_A", []),
             "core_shift_along_g": p["core_shift_along_g"],
             "plane": p["plane"],
             "gamma_us_glide_plane_J_m2": gamma_us_along(g, p["b_idx"], p["plane"]),
@@ -168,7 +170,10 @@ def main():
                      f"{r['barrier_meV_per_A']:9.2f} {1000 * r['peierls_stress_GPa']:8.0f} "
                      f"{1000 * (r['peierls_stress_sine_GPa'] or float('nan')):8.0f} "
                      f"{gus:>7s} {r['pugh_K_over_G']:5.2f}"
-                     + ("" if r["neb_converged"] else "  (band not fully converged)"))
+                     + ("" if r["neb_converged"] else "  (band not fully converged)")
+                     + ("  (an image lies below the endpoints)"
+                        if r["lowest_image_meV_per_A"] < -0.1 * max(r["barrier_meV_per_A"], 1e-3)
+                        else ""))
     both = [r for r in rows if "main" in r]
     if both:
         lines += ["", f"{'material':10s} {'barrier, main':>14s} {'barrier, ' + tag:>14s} {'ratio':>6s}"]
