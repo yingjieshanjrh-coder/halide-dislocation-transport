@@ -99,7 +99,9 @@ def main():
         rows.append({
             "formula": p["formula"], "b_idx": p["b_idx"], "b_length": p["b_length"],
             "glide_period": p["glide_period"], "barrier_meV_per_A": p["barrier_meV_per_A"],
-            "peierls_stress_GPa": p["peierls_stress_GPa"], "neb_converged": p["neb_converged"],
+            "peierls_stress_GPa": p["peierls_stress_GPa"],
+            "peierls_stress_sine_GPa": p.get("peierls_stress_sine_GPa"),
+            "neb_converged": p["neb_converged"], "energy_dtype_used": p.get("energy_dtype_used"),
             "core_shift_along_g": p["core_shift_along_g"],
             "plane": p["plane"],
             "gamma_us_glide_plane_J_m2": gamma_us_along(g, p["b_idx"], p["plane"]),
@@ -110,14 +112,16 @@ def main():
         return
     save_json(rows, ROOT / "runs" / "peierls_comparison.json")
     lines = [f"{'material':10s} {'plane':>6s} {'|b| A':>6s} {'period':>7s} {'barrier':>9s} "
-             f"{'tau_P':>8s} {'g_us':>7s} {'K/G':>5s}",
-             f"{'':10s} {'':>6s} {'':>6s} {'A':>7s} {'meV/A':>9s} {'MPa':>8s} {'J/m2':>7s} {'':>5s}"]
+             f"{'tau_P':>8s} {'tau_sin':>8s} {'g_us':>7s} {'K/G':>5s}",
+             f"{'':10s} {'':>6s} {'':>6s} {'A':>7s} {'meV/A':>9s} {'MPa':>8s} {'MPa':>8s} "
+             f"{'J/m2':>7s} {'':>5s}"]
     for r in rows:
         g = r["gamma_us_glide_plane_J_m2"]
         gus = f"{g:.3f}" if g is not None else "-"
         pl = "(" + "".join(str(h) for h in r["plane"]) + ")"
         lines.append(f"{r['formula']:10s} {pl:>6s} {r['b_length']:6.2f} {r['glide_period']:7.2f} "
                      f"{r['barrier_meV_per_A']:9.2f} {1000 * r['peierls_stress_GPa']:8.0f} "
+                     f"{1000 * (r['peierls_stress_sine_GPa'] or float('nan')):8.0f} "
                      f"{gus:>7s} {r['pugh_K_over_G']:5.2f}"
                      + ("" if r["neb_converged"] else "  (band not fully converged)"))
     text = "\n".join(lines)

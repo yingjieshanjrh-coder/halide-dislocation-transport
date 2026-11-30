@@ -65,7 +65,8 @@ def path_profile(energies, positions, cell, n_line, line_length, b, period):
 
     energies: (N,) eV; positions: list of (natoms, 3); the reaction coordinate
     is the cumulative minimum-image distance between images, scaled so that the
-    full path corresponds to one Peierls period.
+    full path corresponds to one Peierls period. The steepest-slope stress
+    depends on that mapping; the sinusoidal estimate depends only on the barrier.
     """
     E = np.asarray(energies, float)
     cell = np.asarray(cell, float)
@@ -78,11 +79,23 @@ def path_profile(energies, positions, cell, n_line, line_length, b, period):
     s = np.asarray(s)
     x = period * s / s[-1] if s[-1] > 0 else np.linspace(0, period, len(E))
     e = (E - E[0]) / (n_line * line_length)          # eV per A of one dislocation
-    slope = np.gradient(e, x) if len(e) > 2 else np.diff(e) / np.diff(x)
+    if len(e) > 3 and np.all(np.diff(x) > 0):
+        # the profile is periodic over one Peierls period: periodic cubic spline,
+        # finite differences between a few images underestimate the steepest slope
+        from scipy.interpolate import CubicSpline
+        ep = e.copy()
+        ep[-1] = ep[0]
+        xf = np.linspace(0, x[-1], 2001)
+        slope = CubicSpline(x, ep, bc_type="periodic")(xf, 1)
+    else:
+        slope = np.gradient(e, x) if len(e) > 2 else np.diff(e) / np.diff(x)
     tau = np.max(np.abs(slope)) / b                   # eV/A^3
+    # independent of the reaction coordinate: E(x) = dE/2 (1 - cos 2 pi x / period)
+    tau_sine = np.pi * e.max() / (b * period)
     return {"x": x.tolist(), "e_eV_per_A": e.tolist(), "barrier_meV_per_A": float(1000 * e.max()),
             "end_difference_meV_per_A": float(1000 * e[-1]),
-            "peierls_stress_GPa": float(tau * 160.21766)}
+            "peierls_stress_GPa": float(tau * 160.21766),
+            "peierls_stress_sine_GPa": float(tau_sine * 160.21766)}
 
 
 def equivalent_endpoint(atoms, t_frac, b):

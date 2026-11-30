@@ -26,7 +26,7 @@ import numpy as np
 from ase.io import read, write
 
 from hdt.atomistic import insert_screw_quadrupole, oriented_supercell, relax
-from hdt.calculators import describe, get_calculator
+from hdt.calculators import describe, get_calculator, release_gpu_cache
 from hdt.config import load_config, runs_dir, save_json
 from hdt.peierls import equivalent_endpoint, glide_geometry, in_plane_shortest, path_profile
 from hdt.screw import min_image_2d
@@ -66,18 +66,32 @@ def main():
 
     # nothing else uses the GPU during this step
     cfg["calculator"]["gpu_memory_fraction"] = float(pc["gpu_memory_fraction"])
-    calc64 = get_calculator(cfg, dtype=pc["energy_dtype"])
-    calc32 = get_calculator(cfg, dtype=pc["dtype"])
+    calc_cell = get_calculator(cfg, dtype=pc["dtype"])               # with stress
+    calc32 = get_calculator(cfg, dtype=pc["dtype"], stress=False)
+    calc64 = get_calculator(cfg, dtype=pc["energy_dtype"], stress=False)
+    used = {"energy_dtype": pc["energy_dtype"]}
 
     def energy(atoms):
+        """Double-precision single point; falls back to single precision if the GPU runs out."""
         a = atoms.copy()
-        a.calc = calc64
+        if used["energy_dtype"] == pc["energy_dtype"]:
+            try:
+                a.calc = calc64
+                return a.get_potential_energy()
+            except RuntimeError as err:          # torch.cuda.OutOfMemoryError is a RuntimeError
+                if "out of memory" not in str(err).lower():
+                    raise
+                release_gpu_cache()
+                used["energy_dtype"] = pc["dtype"]
+                print(f"warning: GPU memory too small for {pc['energy_dtype']} energies, "
+                      f"all energies use {pc['dtype']}", flush=True)
+        a.calc = calc32
         return a.get_potential_energy()
 
     # 1. quadrupole relaxed together with the cell
     off0 = np.asarray(dc["core_offset"], float)
     q0, cores0, tinfo = insert_screw_quadrupole(perfect, b_len, off0, dc["image_sum"])
-    q0.calc = calc32
+    q0.calc = calc_cell
     relax(q0, fmax=pc["fmax_endpoints"], steps=pc["steps_cell"], cell=True,
           logfile=str(out / "relax_cell.log"))
     cellR = q0.cell.array.copy()
@@ -124,8 +138,13 @@ def main():
     ci, ni = find_cores(X, perfR, anion, guess)
     cf, nf = find_cores(F, perfR, anion, ci + lam * geo["g"][:2])
     moved = [float(min_image_2d(cf[k] - ci[k], cellR[:2, :2]) @ geo["g"][:2]) for k in range(2)]
-    print(f"core displacement along g between endpoints: {np.round(moved, 2).tolist()} A "
-          f"(target {lam:.2f})", flush=True)
+    if min(ni.min(), nf.min()) > 0:
+        print(f"core displacement along g between endpoints: {np.round(moved, 2).tolist()} A "
+              f"(target {lam:.2f})", flush=True)
+    else:
+        moved = None
+        print("cores not resolved by the centro-symmetry parameter; the endpoints are exact "
+              "lattice translations of each other by construction", flush=True)
 
     # 4. elastic band
     try:
@@ -139,10 +158,16 @@ def main():
     images = [X] + [X.copy() for _ in range(n_img)] + [F]
     for im in images:
         im.calc = calc32
-    neb = NEB(images, climb=True, allow_shared_calculator=True, method="improvedtangent")
+    neb = NEB(images, climb=False, allow_shared_calculator=True, method="improvedtangent")
     neb.interpolate(mic=True)
+    # plain band first, then the climbing image: converges more reliably than climbing from the start
+    n1 = int(pc["steps_neb"]) // 3
+    FIRE(neb, logfile=str(out / "neb.log")).run(fmax=2 * pc["fmax_neb"], steps=n1)
+    write(out / "band_stage1.extxyz", images)
+    neb.climb = True
     opt = FIRE(neb, logfile=str(out / "neb.log"))
-    neb_ok = bool(opt.run(fmax=pc["fmax_neb"], steps=pc["steps_neb"]))
+    ok = opt.run(fmax=pc["fmax_neb"], steps=int(pc["steps_neb"]) - n1)
+    neb_ok = bool(ok) if ok is not None else opt.nsteps < int(pc["steps_neb"]) - n1
     energies = [energy(im) for im in images]
     write(out / "band.extxyz", images)
 
@@ -156,11 +181,13 @@ def main():
         "energy_excess_eV_per_A": float((energies[0] - e_perfect) / (2 * Lz)),
         "scan": [{"start_A": s * lam, "E_eV": e, "core_g_A": g} for s, e, g, _ in scan],
         "scan_spread_meV_per_A": float(1000 * (e_scan.max() - e_scan.min()) / (2 * Lz)),
-        "energies_eV": energies, **prof,
+        "energies_eV": energies, "energy_dtype_used": used["energy_dtype"], **prof,
     }
     save_json(res, out / "peierls.json")
     print(f"Peierls barrier {prof['barrier_meV_per_A']:.2f} meV/A, Peierls stress "
-          f"~ {prof['peierls_stress_GPa'] * 1000:.0f} MPa (band converged={neb_ok}); "
+          f"~ {prof['peierls_stress_GPa'] * 1000:.0f} MPa from the steepest slope, "
+          f"{prof['peierls_stress_sine_GPa'] * 1000:.0f} MPa for a sinusoidal profile "
+          f"(band converged={neb_ok}); "
           f"scan spread {res['scan_spread_meV_per_A']:.2f} meV/A")
     e = np.array(prof["e_eV_per_A"])
     if abs(e[-1]) > 0.05 * max(e.max(), 1e-6):

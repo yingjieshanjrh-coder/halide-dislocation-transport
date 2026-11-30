@@ -39,7 +39,8 @@ def gpu_reserved_gb():
     return float("nan")
 
 
-def get_calculator(cfg, dtype=None):
+def get_calculator(cfg, dtype=None, stress=True):
+    """stress=False skips the virial for fixed-cell work (less memory, faster)."""
     limit_gpu_memory(cfg)
     c = dict(cfg["calculator"])
     kind = c.get("type", "mace").lower()
@@ -52,13 +53,17 @@ def get_calculator(cfg, dtype=None):
                   dispersion=c.get("dispersion", False))
         if c.get("enable_cueq"):
             kw["enable_cueq"] = True
+        if not stress:
+            kw["compute_stress"] = False
         kw.update(c.get("kwargs", {}))  # e.g. compile_mode, enable_oeq in recent mace-torch
         return mace_mp(**kw)
 
     if kind == "mace_file":
         from mace.calculators import MACECalculator
+        kw = {} if stress else {"compute_stress": False}
+        kw.update(c.get("kwargs", {}))
         return MACECalculator(model_paths=c["path"], device=device, default_dtype=dtype,
-                              enable_cueq=bool(c.get("enable_cueq", False)), **c.get("kwargs", {}))
+                              enable_cueq=bool(c.get("enable_cueq", False)), **kw)
 
     if kind == "sevennet":
         from sevenn.calculator import SevenNetCalculator

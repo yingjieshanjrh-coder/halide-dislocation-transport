@@ -38,3 +38,5 @@ def test_path_profile_sine():
     assert p["barrier_meV_per_A"] == pytest.approx(10.0, rel=1e-6)
     assert p["x"][-1] == pytest.approx(5.0)
     assert p["peierls_stress_GPa"] > 0
+    # a sinusoidal profile: steepest slope and the sinusoidal estimate agree
+    assert p["peierls_stress_sine_GPa"] == pytest.approx(p["peierls_stress_GPa"], rel=0.05)
