@@ -35,9 +35,9 @@ md:
   sample_every_fs: 200.0
   budget_hours: 12.0
   jobs: 1
-  min_ps: 150.0
-  bulk_min_ps: 75.0
-  max_ps: 1000.0
+  min_ps: 100.0
+  bulk_min_ps: 50.0
+  max_ps: 150.0
   adaptive: true
   check_every_ps: 25.0
   target_rel_err: 0.15

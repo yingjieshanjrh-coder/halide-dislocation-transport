@@ -65,3 +65,13 @@ analysis:
   lags_ps: [2.0, 4.0, 6.0, 8.0, 10.0]
   window_ps: 5.0
   min_core_separation: 20.0
+
+replicas:                # independent runs at 450 K with the cores started elsewhere
+  temperature: 450
+  relax_dtype: float32
+  relax_steps: 1000
+  min_ps: 100.0
+  max_ps: 125.0
+  runs:
+    - {tag: r1, offset: [0.138, 0.021]}
+    - {tag: r2, offset: [0.013, 0.083]}
