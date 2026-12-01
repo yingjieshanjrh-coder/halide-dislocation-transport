@@ -19,6 +19,8 @@ from .structure_metrics import centrosymmetry, locate_cores
 def load_run(d):
     d = Path(d)
     meta = load_json(d / "meta.json")
+    if (d / "core_track.json").exists():         # written by scripts/09_core_mobility.py
+        meta["core_track_field"] = load_json(d / "core_track.json")
     files = sorted(d.glob("frames_*.npz"))
     if not files:
         return meta, None
@@ -87,19 +89,30 @@ def analyze(meta, pos, cfg, csp_threshold=None, light=False):
         edges = [0.0, 1.0e9]
         r_all = np.zeros((F, pli.shape[1]))
     else:
-        avg_an, csp = window_csp(pan, cell, W)
-        thr = csp_threshold if csp_threshold is not None else float(np.percentile(csp, 99.0))
-        cores = np.array(meta["cores_xy"], dtype=float)
-        track, counts = [], []
-        for w in range(len(avg_an)):
-            cores, cnt = locate_cores(avg_an[w][:, :2], csp[w], thr, cores, A, r_track=an["r_track"])
-            track.append(cores.copy())
-            counts.append(cnt)
-        track = np.array(track)
-        cores_f = np.repeat(track, W, axis=0)
+        if an.get("core_method", "csp") == "field":
+            # cores from the fitted displacement field (scripts/09_core_mobility.py)
+            ct = meta.get("core_track_field")
+            if ct is None:
+                raise RuntimeError("analysis.core_method is 'field' but core_track.json is missing; "
+                                   "run scripts/09_core_mobility.py first")
+            wf = int(ct["window_frames"])
+            cores_f = np.repeat(np.array(ct["track_xy"], dtype=float), wf, axis=0)
+            thr = float("nan")
+        else:
+            avg_an, csp = window_csp(pan, cell, W)
+            thr = csp_threshold if csp_threshold is not None else float(np.percentile(csp, 99.0))
+            cores = np.array(meta["cores_xy"], dtype=float)
+            track, counts = [], []
+            for w in range(len(avg_an)):
+                cores, cnt = locate_cores(avg_an[w][:, :2], csp[w], thr, cores, A, r_track=an["r_track"])
+                track.append(cores.copy())
+                counts.append(cnt)
+            cores_f = np.repeat(np.array(track), W, axis=0)
         if len(cores_f) < F:
-            cores_f = np.concatenate([cores_f, np.repeat(track[-1:], F - len(cores_f), axis=0)])
+            cores_f = np.concatenate([cores_f, np.repeat(cores_f[-1:], F - len(cores_f), axis=0)])
         cores_f = cores_f[:F]
+        track = cores_f[::W]
+        counts = [[0] * track.shape[1]] if an.get("core_method", "csp") == "field" else counts
         edges = list(an["shell_edges"])
         r_all = tr.distance_to_cores(pli[:, :, :2], cores_f, A)
         imgs9 = np.array([[i, j] for i in (-1, 0, 1) for j in (-1, 0, 1)]) @ A

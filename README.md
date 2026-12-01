@@ -164,6 +164,19 @@ a = 11.1 A is too long for a perfect dislocation. On Windows: `start_peierls.bat
 The Materials Project key is read from `MP_API_KEY` or from `mp_api_key.txt`
 in the project folder (ignored by git).
 
+## Motion of the dislocation cores
+
+`scripts/09_core_mobility.py --configs config.yaml config_Li3ScCl6.yaml config_Li3ErCl6.yaml`
+locates the cores in every dislocation run by Burgers circuits on the anion
+columns: the displacement along the line is taken modulo b, the columns are
+triangulated, and a triangle whose closure failure is +b or -b contains a
+core (adjacent +/- pairs are local disorder and are removed). This needs no
+structural descriptor and works for any framework. Core mean-squared
+displacements along the glide direction and normal to it give a core
+diffusivity (`runs/core_mobility.txt`); the tracks (`core_track.json` in each
+run folder) can replace the centro-symmetry tracking in `07_analyze.py` with
+`analysis.core_method: field`.
+
 ## Cross-check with a second potential
 
 SevenNet-0 (a NequIP-type potential) is the second model. It needs e3nn >= 0.5
