@@ -177,6 +177,15 @@ diffusivity (`runs/core_mobility.txt`); the tracks (`core_track.json` in each
 run folder) can replace the centro-symmetry tracking in `07_analyze.py` with
 `analysis.core_method: field`.
 
+## Paper figures and numbers
+
+After the runs, `scripts/11_core_environment.py` (Li and anion densities,
+closure defects and anion motion around the cores), `scripts/12_glide_check.py`
+(control for the local-frame estimator), `scripts/13_paper_data.py` (every
+quoted number in `runs/paper_data.json`), `scripts/14_figures.py` (figures as
+PDF/TIFF) and `scripts/15_si_tables.py` (Supporting Information tables)
+reproduce the analysis of the manuscript from the stored trajectories.
+
 ## Cross-check with a second potential
 
 SevenNet-0 (a NequIP-type potential) is the second model. It needs e3nn >= 0.5

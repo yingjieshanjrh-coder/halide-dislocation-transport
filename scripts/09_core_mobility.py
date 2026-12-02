@@ -58,6 +58,7 @@ def analyse_run(d, cfg, window_ps):
     g = (geo["g"][:2] @ np.linalg.inv(perfect.cell.array[:2, :2])) @ A   # into the MD cell
     res = mobility(track, wf * meta["frame_dt_ps"], g, A)
     res.update({"run": d.name, "T": meta["T"], "b_length": b, "glide_plane": hkl.tolist(),
+                "glide_direction": (g / np.linalg.norm(g)).tolist(),
                 "glide_period": geo["period"], "column_spacing_A": tracker.spacing,
                 "disorder_pairs_mean": float(np.mean(removed)),
                 "cores_found_fraction": float(found.mean())})
@@ -77,6 +78,7 @@ def main():
             if r is None:
                 continue
             r["formula"] = cfg["system"]["formula"]
+            r["calculator"] = cfg["calculator"].get("type")
             rows.append(r)
             print(f"{r['formula']:9s} {r['run']:22s} D_g = {r['g']['D_A2_per_ps']:.3f} +/- "
                   f"{r['g']['D_err']:.3f}, D_n = {r['n']['D_A2_per_ps']:.3f} +/- {r['n']['D_err']:.3f} "
