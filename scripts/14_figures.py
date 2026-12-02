@@ -59,12 +59,12 @@ def clean(ax, grid_y=True):
         ax.set_axisbelow(True)
 
 
-def save(fig, out, name):
+def save(fig, out, name, tight=True):
     out.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out / f"{name}.pdf", bbox_inches="tight")
-    fig.savefig(out / f"{name}.tiff", bbox_inches="tight", dpi=600,
-                pil_kwargs={"compression": "tiff_lzw"})
-    fig.savefig(out / f"{name}.png", bbox_inches="tight", dpi=200)
+    bb = "tight" if tight else None
+    fig.savefig(out / f"{name}.pdf", bbox_inches=bb)
+    fig.savefig(out / f"{name}.tiff", bbox_inches=bb, dpi=600, pil_kwargs={"compression": "tiff_lzw"})
+    fig.savefig(out / f"{name}.png", bbox_inches=bb, dpi=200)
     plt.close(fig)
 
 
@@ -126,11 +126,11 @@ def draw_map(ax, s, title):
         return ((np.asarray(pts).reshape(-1, 2) @ np.linalg.inv(A)) % 1.0) @ A
     if len(s["P"]):
         q = wrapin(s["P"])
-        ax.scatter(q[:, 0], q[:, 1], marker="^", s=14, facecolor="black", edgecolor="white", lw=0.4,
+        ax.scatter(q[:, 0], q[:, 1], marker="^", s=16, facecolor="black", edgecolor="black", lw=0.6,
                    zorder=4)
     if len(s["N"]):
         q = wrapin(s["N"])
-        ax.scatter(q[:, 0], q[:, 1], marker="v", s=14, facecolor="white", edgecolor="black", lw=0.6,
+        ax.scatter(q[:, 0], q[:, 1], marker="v", s=16, facecolor="white", edgecolor="black", lw=0.6,
                    zorder=4)
     c = wrapin(s["cores"])
     ax.scatter(c[:, 0], c[:, 1], s=110, facecolor="none", edgecolor="black", lw=0.9, zorder=5)
@@ -164,8 +164,8 @@ def fig1(out, D):
     cb.ax.set_yticklabels(["−b/2", "0", "b/2"])
     cb.set_label("u$_z$ (mod b)", labelpad=1)
     cb.outline.set_linewidth(0.4)
-    handles = [Line2D([], [], marker="^", ls="", mfc="black", mec="white", ms=4.5, label="closure +b"),
-               Line2D([], [], marker="v", ls="", mfc="white", mec="black", ms=4.5, label="closure −b"),
+    handles = [Line2D([], [], marker="^", ls="", mfc="black", mec="black", mew=0.6, ms=5, label="closure +b"),
+               Line2D([], [], marker="v", ls="", mfc="white", mec="black", mew=0.6, ms=5, label="closure −b"),
                Line2D([], [], marker="o", ls="", mfc="none", mec="black", ms=8, label="tracked core")]
     fig.legend(handles=handles, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 0.995))
 
@@ -320,9 +320,8 @@ def fig2(out, D):
     ax.set_xticklabels(["0–4", "4–7", "7–10", "> 10"])
     ax.set_xlabel("shell around the core (Å)")
     ax.set_ylabel(r"$D_{\parallel}^{\rm shell}$ / $D_{\parallel}^{\rm bulk}$")
-    ax.set_ylim(0.6, 1.75)
-    ax.legend(loc="upper center", ncol=3, fontsize=5.6, handlelength=1.4, columnspacing=0.8,
-              bbox_to_anchor=(0.5, 1.03))
+    ax.set_ylim(0.3, 1.75)
+    ax.legend(loc="lower right", fontsize=5.6, handlelength=1.4)
     clean(ax)
     panel(ax, "b")
 
@@ -464,13 +463,13 @@ def figS_gsfe(out, D):
 
 
 def toc(out, D):
-    """Graphical abstract (3.25 in x 1.75 in)."""
-    fig = plt.figure(figsize=(3.25, 1.75))
-    ax1 = fig.add_axes([0.0, 0.05, 0.42, 0.9])
+    """Graphical abstract: fixed 8.0 cm x 4.0 cm canvas (ACS limit 8.25 cm x 4.45 cm)."""
+    fig = plt.figure(figsize=(8.0 / 2.54, 4.0 / 2.54))
+    ax1 = fig.add_axes([0.01, 0.04, 0.42, 0.86])
     s = snapshot("config.yaml", "dislocation-r2_T450", 60.0, "csp")
     draw_map(ax1, s, "")
     ax1.set_title(TEX["Li3InCl6"] + " core", fontsize=6.5, pad=1)
-    ax2 = fig.add_axes([0.56, 0.22, 0.42, 0.66])
+    ax2 = fig.add_axes([0.6, 0.2, 0.37, 0.68])
     for x, (name, key, lab) in enumerate((("Li3ScCl6", "field", "Sc"), ("Li3InCl6", "csp", "In"),
                                           ("Li3ErCl6", "field", "Er"))):
         t = D["systems"][name][f"transport_{key}"]
@@ -485,7 +484,7 @@ def toc(out, D):
     ax2.set_ylabel(r"Li $D$: core / surroundings", fontsize=6.5)
     ax2.tick_params(labelsize=6)
     clean(ax2)
-    save(fig, out, "TOC")
+    save(fig, out, "TOC", tight=False)
 
 
 def figS_peierls(out, D):
