@@ -28,7 +28,7 @@ DEFAULTS = {
                  "window_ps": 5.0, "csp_percentile": 99.9, "r_track": 8.0,
                  "bulk_fit_ps": [5.0, 50.0], "min_samples": 200, "density_bin": 0.5,
                  "neighbors": 8, "origin_stride_ps": 0.4, "neighbor_stride_ps": 2.0,
-                 "min_core_separation": 20.0, "n_blocks": 4},
+                 "min_core_separation": 20.0, "n_blocks": 4, "core_method": "csp"},
     "benchmark": {"models": []},
     "auto_dt": {"candidate": 2.0, "max_drift": 0.5, "ps": 2.0},
     "peierls": {"plane": [0, 0, 1], "burgers": "shortest", "images": "auto", "dtype": "float32",

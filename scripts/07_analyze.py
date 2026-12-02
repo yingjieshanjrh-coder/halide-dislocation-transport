@@ -25,10 +25,15 @@ def tkey(T):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config.yaml")
+    ap.add_argument("--cores", choices=["csp", "field"],
+                    help="core positions: centro-symmetry parameter or the Burgers-circuit tracks of "
+                         "09_core_mobility.py (default analysis.core_method); 'field' writes to results_field/")
     args = ap.parse_args()
     cfg = load_config(args.config)
+    if args.cores:
+        cfg["analysis"]["core_method"] = args.cores
     mdroot = runs_dir(cfg, "md")
-    outdir = runs_dir(cfg, "results")
+    outdir = runs_dir(cfg, "results_field" if cfg["analysis"].get("core_method") == "field" else "results")
     target = cfg["md"]["target_rel_err"]
     lines = []
 
@@ -123,6 +128,9 @@ def main():
         ratios = []
         if "ratio_core_bulk" in row and np.isfinite(row["ratio_core_bulk"]):
             ratios.append(("main", row["ratio_core_bulk"], row["D_shell0"]))
+        else:
+            say(f"\nmain run at {tk} K excluded from the replica average (no frames with the cores "
+                f"far enough apart)")
         for d in dirs:
             meta, pos = load_run(d)
             if pos is None:
@@ -147,6 +155,10 @@ def main():
             say(f"\nreplicas at {tk} K: " + ", ".join(f"{n} {r:.2f}" for n, r, _ in ratios))
             say(f"  core/bulk = {v.mean():.2f} +/- {v.std(ddof=1) / np.sqrt(len(v)):.2f} (sem), "
                 f"spread {v.std(ddof=1):.2f}, n = {len(v)}")
+        elif len(ratios) == 1:
+            n, r, _ = ratios[0]
+            replicas[tk] = {"runs": [{"name": n, "ratio": r, "D_core": ratios[0][2]}], "n": 1}
+            say(f"\nonly one run at {tk} K is usable: {n} core/bulk = {r:.2f}")
 
     Ts = np.array([r["T"] for r in rows], float)
     keys = sorted({k for r in rows for k in r if k.startswith("D_") and not k.endswith("_err")})
