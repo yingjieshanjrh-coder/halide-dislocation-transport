@@ -3,7 +3,8 @@
     python scripts/13_paper_data.py
 
 Reads the outputs of the workflow (results, results_field, core_mobility,
-core_environment, glide_check, peierls, gsfe, bulk) and writes
+core_environment, glide_check, peierls, gsfe, bulk, thermal expansion, core
+tracks) and writes
 runs/paper_data.json, so that each value in the text and figures can be
 traced to one place.
 """
@@ -71,6 +72,53 @@ def transport(R, sub):
             "core_far_mean": cf, "core_far_sem": cfe, "far_bulk_mean": fb, "far_bulk_sem": fbe}
 
 
+def temperature_series(R, sub):
+    """Per-temperature diffusivities and ratios of the main runs, and the Arrhenius fits."""
+    s = opt(f"{R}/{sub}/summary.json")
+    if s is None:
+        return None
+    keys = ("T", "D_bulk_axial", "D_bulk_axial_err", "D_shell0", "ratio_core_bulk", "ratio_core_bulk_err",
+            "ratio_far_bulk", "ratio_far_bulk_err")
+    rows = [{k: r.get(k) for k in keys} for r in s["rows"]]
+    return {"rows": rows, "arrhenius": s.get("arrhenius")}
+
+
+def min_image_dist(d, A):
+    f = np.asarray(d, float) @ np.linalg.inv(A)
+    f -= np.round(f)
+    return np.linalg.norm(f @ A, axis=-1)
+
+
+def separations(R, sub, run, track_kind, min_sep=20.0, bound=10.0):
+    """Distance between the two cores along a run: start, fraction of time below ``min_sep``
+    (the cut used in the transport analysis) and first time below ``bound``."""
+    meta = opt(f"{R}/md/{run}/meta.json")
+    if meta is None:
+        return None
+    A = np.array(meta["cell"], float)[:2, :2]
+    if track_kind == "csp":
+        name = f"T{run.split('_T')[1]}.json" if run.startswith("dislocation_T") else f"{run}.json"
+        r = opt(f"{R}/{sub}/{name}")
+        if r is None:
+            return None
+        r = r.get("dislocation", r)
+        tr, dt = r.get("core_track_xy"), r.get("core_track_dt_ps")
+    else:
+        ct = opt(f"{R}/md/{run}/core_track.json")
+        if ct is None:
+            return None
+        tr, dt = ct["track_xy"], ct["dt_ps"]
+    if tr is None:
+        return None
+    tr = np.array(tr, float)
+    sep = min_image_dist(tr[:, 1] - tr[:, 0], A)
+    below = np.nonzero(sep < bound)[0]
+    return {"run": run, "track": track_kind, "dt_ps": dt, "start_A": float(sep[0]),
+            "min_A": float(sep.min()), "max_A": float(sep.max()), "mean_A": float(sep.mean()),
+            f"fraction_below_{min_sep:g}A": float(np.mean(sep < min_sep)),
+            f"first_below_{bound:g}A_ps": float(below[0] * dt) if len(below) else None}
+
+
 def hops(x, thr):
     """Number of glide events: the core moves more than thr from the position where it last settled."""
     n, anchor = 0, x[0]
@@ -112,6 +160,8 @@ def main():
         te = opt(f"{R}/thermal_expansion.json")
         if te and "450" in te:
             d["lattice_scale_450K"] = te["450"]["scale"]
+        if te:
+            d["lattice_scale"] = {k: v["scale"] for k, v in te.items() if isinstance(v, dict) and "scale" in v}
         dj = opt(f"{R}/dislocation/dislocation.json")
         meta = opt(f"{R}/md/dislocation_T450/meta.json")
         if dj:
@@ -138,6 +188,15 @@ def main():
                          for q in g["planes"]]
         d["transport_csp"] = transport(R, "results")
         d["transport_field"] = transport(R, "results_field")
+        d["temperature_series_csp"] = temperature_series(R, "results")
+        d["temperature_series_field"] = temperature_series(R, "results_field")
+        d["core_separation"] = []
+        for r in mob:
+            if r["formula"] == formula and r.get("calculator") == calc and abs(r["T"] - 450) < 1:
+                for kind, sub in (("circuit", None), ("csp", "results")):
+                    sp = separations(R, sub, r["run"], kind)
+                    if sp:
+                        d["core_separation"].append(sp)
         d["mobility"] = [{"run": r["run"], "T": r["T"], "D_glide": r["g"]["D_A2_per_ps"],
                           "D_glide_err": r["g"]["D_err"], "D_normal": r["n"]["D_A2_per_ps"],
                           "D_normal_err": r["n"]["D_err"], "net_glide_A": r["g"]["net_A"],
@@ -193,6 +252,15 @@ def main():
             if m["hops_per_100ps"] and abs(m["T"] - 450) < 1:
                 print(f"{name:24s} {m['run']:22s} glide events per 100 ps (2/3/4 A): "
                       + " | ".join(f"{np.mean(v):.1f}" for v in m["hops_per_100ps"].values()))
+    for name, s in out["systems"].items():
+        for sp in s["core_separation"]:
+            print(f"{name:24s} {sp['run']:22s} {sp['track']:7s} separation start {sp['start_A']:.1f} "
+                  f"min {sp['min_A']:.1f} max {sp['max_A']:.1f} A, below 20 A {100 * sp['fraction_below_20A']:.0f} %, "
+                  f"first below 10 A at {sp['first_below_10A_ps']} ps")
+        ts = s.get("temperature_series_csp")
+        if ts and ts.get("arrhenius"):
+            for k, v in ts["arrhenius"].items():
+                print(f"{name:24s} Arrhenius {k:16s} Ea {v.get('Ea')} +/- {v.get('Ea_err')} eV")
     for name, s in out["systems"].items():
         if "dislocation" in s and "density_m2" in s["dislocation"]:
             print(f"{name:24s} dislocation density in the cell {s['dislocation']['density_m2']:.2e} m^-2")
