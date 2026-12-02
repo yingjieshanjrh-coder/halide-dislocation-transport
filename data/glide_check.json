@@ -1,0 +1,142 @@
+[
+  {
+    "Li": {
+      "core": 2.7194083144816106,
+      "far": 1.9790453657013227
+    },
+    "anion": {
+      "core": 0.822380463759079,
+      "far": 0.1619995993150777
+    },
+    "formula": "Li3InCl6",
+    "run": "dislocation-r1_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 2.4408361560408403,
+      "far": 2.176002163501979
+    },
+    "anion": {
+      "core": 0.8539853321018332,
+      "far": 0.15834332790088526
+    },
+    "formula": "Li3InCl6",
+    "run": "dislocation-r2_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 4.204171886424752,
+      "far": 2.2031421122550987
+    },
+    "anion": {
+      "core": 0.2977721908134865,
+      "far": 0.16380151362007142
+    },
+    "formula": "Li3InCl6",
+    "run": "dislocation-r3_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 1.0222556097684843,
+      "far": 2.035311990126771
+    },
+    "anion": {
+      "core": 0.520140232440871,
+      "far": 0.17784873667735507
+    },
+    "formula": "Li3InCl6",
+    "run": "dislocation_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 2.005277307135465,
+      "far": 1.8923101474142663
+    },
+    "anion": {
+      "core": 0.0861043857859667,
+      "far": 0.08043383305174101
+    },
+    "formula": "Li3ScCl6",
+    "run": "dislocation-r1_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 2.4043383793436783,
+      "far": 1.8954738800932474
+    },
+    "anion": {
+      "core": 0.10129944363124951,
+      "far": 0.08372985641145791
+    },
+    "formula": "Li3ScCl6",
+    "run": "dislocation-r2_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 2.5320855066400005,
+      "far": 1.8665243092214712
+    },
+    "anion": {
+      "core": 0.09088197966725528,
+      "far": 0.08186096663230644
+    },
+    "formula": "Li3ScCl6",
+    "run": "dislocation_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 2.3792562359971274,
+      "far": 2.769105976578105
+    },
+    "anion": {
+      "core": 0.22091907102115937,
+      "far": 0.1542235067964797
+    },
+    "formula": "Li3ErCl6",
+    "run": "dislocation-r2_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 2.351459369359929,
+      "far": 2.4911073727122877
+    },
+    "anion": {
+      "core": 0.6375612206374907,
+      "far": 0.159985976120996
+    },
+    "formula": "Li3ErCl6",
+    "run": "dislocation_T450",
+    "calculator": "mace",
+    "lag_ps": 10.0
+  },
+  {
+    "Li": {
+      "core": 1.9736239225695031,
+      "far": 2.041794078059443
+    },
+    "anion": {
+      "core": 0.2899703271667983,
+      "far": 0.213338291219182
+    },
+    "formula": "Li3InCl6",
+    "run": "dislocation_T450",
+    "calculator": "sevennet",
+    "lag_ps": 10.0
+  }
+]

@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "halide-dislocation-transport: screw dislocations and Li transport in Li3MCl6 halide solid electrolytes"
+type: software
+authors:
+  - family-names: Shan
+    given-names: Yingjie
+    affiliation: "School of Chemistry, University of St Andrews"
+    orcid: "https://orcid.org/0009-0007-6218-1248"
+    email: yingjieshanjrh@gmail.com
+repository-code: "https://github.com/yingjieshanjrh-coder/halide-dislocation-transport"
+license: MIT
+version: 1.0.0
+date-released: 2026-12-02
+keywords:
+  - halide solid electrolyte
+  - dislocation
+  - lithium diffusion
+  - machine-learning interatomic potential
+  - Burgers circuit

@@ -2,7 +2,8 @@
 
 Atomistic workflow for Li<sup>+</sup> transport along screw dislocations in halide solid
 electrolytes, using a universal machine-learning interatomic potential (no fine-tuning).
-The default system is Li<sub>3</sub>InCl<sub>6</sub>.
+The default system is Li<sub>3</sub>InCl<sub>6</sub>; configurations for Li<sub>3</sub>ScCl<sub>6</sub> and
+Li<sub>3</sub>ErCl<sub>6</sub> and a cross-check with SevenNet-0 are included.
 
 The question addressed is simple: does a dislocation core act as a fast or a slow
 path for Li<sup>+</sup> compared with the perfect crystal? The workflow measures the
@@ -234,9 +235,23 @@ logs/         one log per MD run when started from run_all.py
 
 ## Data
 
-Large trajectories are not stored in this repository. Processed results and
-relaxed structures are kept under `runs/results` and `runs/dislocation`; full
-trajectories will be deposited on Zenodo.
+`data/` holds the processed results used in the manuscript:
+
+- `paper_data.json`: every number quoted in the text, tables and figures
+  (written by `scripts/13_paper_data.py`), including the per-temperature
+  results and Arrhenius fits for Li3InCl6 and the core separations of every
+  run at 450 K
+- `core_mobility.json`, `core_environment.json`, `glide_check.json`: core
+  motion, environment around the cores and the control for the local-frame
+  estimator (scripts 09, 11 and 12)
+
+Trajectories and structures are too large for the repository and are archived
+on Zenodo together with the release of this code.
+
+## Citation
+
+If you use this code, please cite the accompanying paper (in preparation) and
+the archived release; `CITATION.cff` has the metadata.
 
 ## License
 
