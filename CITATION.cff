@@ -8,7 +8,18 @@ authors:
     affiliation: "School of Chemistry, University of St Andrews"
     orcid: "https://orcid.org/0009-0007-6218-1248"
     email: yingjieshanjrh@gmail.com
+doi: 10.5281/zenodo.24750029
 repository-code: "https://github.com/yingjieshanjrh-coder/halide-dislocation-transport"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24750029
+    description: "Code, all versions (concept DOI)"
+  - type: doi
+    value: 10.5281/zenodo.24750795
+    description: "Code, version 1.0.1 used for the paper"
+  - type: doi
+    value: 10.5281/zenodo.24750995
+    description: "Trajectories and structures"
 license: MIT
 version: 1.0.1
 date-released: 2026-12-02

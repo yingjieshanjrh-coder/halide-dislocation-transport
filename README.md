@@ -1,5 +1,7 @@
 # halide-dislocation-transport
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24750029.svg)](https://doi.org/10.5281/zenodo.24750029)
+
 Atomistic workflow for Li<sup>+</sup> transport along screw dislocations in halide solid
 electrolytes, using a universal machine-learning interatomic potential (no fine-tuning).
 The default system is Li<sub>3</sub>InCl<sub>6</sub>; configurations for Li<sub>3</sub>ScCl<sub>6</sub> and
@@ -245,13 +247,19 @@ logs/         one log per MD run when started from run_all.py
   motion, environment around the cores and the control for the local-frame
   estimator (scripts 09, 11 and 12)
 
-Trajectories and structures are too large for the repository and are archived
-on Zenodo together with the release of this code.
+Trajectories, dislocation cells, stacking-fault and Peierls-barrier data are
+too large for the repository and are archived separately on Zenodo:
+<https://doi.org/10.5281/zenodo.24750995>. Unpack the archive in the root of
+this repository to rerun the analysis (scripts 07 and 09-15).
 
 ## Citation
 
-If you use this code, please cite the accompanying paper (in preparation) and
-the archived release; `CITATION.cff` has the metadata.
+If you use this code, please cite the accompanying paper (submitted) and the
+archived code; `CITATION.cff` has the metadata.
+
+- Code, all versions: <https://doi.org/10.5281/zenodo.24750029>
+- Code, version used for the paper (v1.0.1): <https://doi.org/10.5281/zenodo.24750795>
+- Trajectories and structures: <https://doi.org/10.5281/zenodo.24750995>
 
 ## License
 
